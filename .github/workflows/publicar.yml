@@ -1,7 +1,7 @@
 # Publica una versión nueva cada vez que cambia "version" en package.json.
-# Compila el instalador en Windows y lo sube a Releases junto con latest.yml;
-# los programas ya instalados detectan la nueva versión y se actualizan solos.
-# Si esa versión ya está publicada, no hace nada.
+# Compila el instalador en Windows y lo sube a Releases junto con su .blockmap
+# y latest.yml; los programas ya instalados detectan la nueva versión y se
+# actualizan solos. Si esa versión ya está publicada completa, no hace nada.
 name: Publicar versión
 
 on:
@@ -25,7 +25,7 @@ jobs:
         run: |
           V=$(node -p "require('./package.json').version")
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          if gh release view "v$V" > /dev/null 2>&1; then
+          if gh release view "v$V" --json assets -q '.assets[].name' 2> /dev/null | grep -qx 'latest.yml'; then
             echo "publicar=no" >> "$GITHUB_OUTPUT"
             echo "La versión v$V ya está publicada; no se hace nada."
           else
@@ -33,20 +33,6 @@ jobs:
           fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Crear la etiqueta de la versión
-        if: steps.ver.outputs.publicar == 'si'
-        shell: bash
-        run: |
-          TAG="v${{ steps.ver.outputs.version }}"
-          if git ls-remote --tags origin "$TAG" | grep -q .; then
-            echo "La etiqueta $TAG ya existe."
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git tag -a "$TAG" -m "MK Docente Studio ${{ steps.ver.outputs.version }}"
-            git push origin "$TAG"
-          fi
 
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.publicar == 'si'
@@ -57,15 +43,22 @@ jobs:
       - if: steps.ver.outputs.publicar == 'si'
         run: npm ci
 
-      - name: Compilar y publicar el instalador
+      - name: Compilar el instalador
         if: steps.ver.outputs.publicar == 'si'
-        run: npx electron-builder --win --x64 --publish always
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --x64 --publish never
 
-      - name: Título y notas de la versión
+      - name: Publicar en Releases
         if: steps.ver.outputs.publicar == 'si'
         shell: bash
-        run: gh release edit "v${{ steps.ver.outputs.version }}" --title "MK Docente Studio ${{ steps.ver.outputs.version }}" --notes-file NOTAS.md --latest
+        run: |
+          V="${{ steps.ver.outputs.version }}"
+          TAG="v$V"
+          ARCHIVOS="dist/MK-Docente-Studio-Instalador.exe dist/MK-Docente-Studio-Instalador.exe.blockmap dist/latest.yml"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" $ARCHIVOS --clobber
+            gh release edit "$TAG" --title "MK Docente Studio $V" --notes-file NOTAS.md --draft=false --latest
+          else
+            gh release create "$TAG" $ARCHIVOS --target "$GITHUB_SHA" --title "MK Docente Studio $V" --notes-file NOTAS.md --latest
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
