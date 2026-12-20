@@ -58,8 +58,10 @@ npm start        (abre el programa para probar)
 npm run dist     (crea el instalador en la carpeta dist)
 ```
 
-Las versiones se publican en **Releases** con tres archivos: `MK-Docente-Studio-Instalador.exe`,
-su `.blockmap` y `latest.yml` (este último lo usa el programa para saber si hay una versión nueva).
+Para publicar una versión: cambia `"version"` en `package.json`, actualiza `NOTAS.md`, sube los cambios y
+sube la etiqueta con el mismo número (`git tag v1.1.2` y `git push origin v1.1.2`). GitHub Actions compila el
+instalador en Windows y lo publica en **Releases** junto con `latest.yml`, que el programa usa para saber si hay
+una versión nueva.
 
 | Archivo | Qué contiene |
 |---|---|

@@ -1,0 +1,33 @@
+# Compila el instalador en Windows y lo publica en Releases cada vez que se
+# sube una etiqueta de versión (por ejemplo v1.1.1). Los programas ya
+# instalados detectan la nueva versión y se actualizan solos.
+name: Publicar versión
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Compilar y publicar el instalador
+        run: npx electron-builder --win --x64 --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Título y notas de la versión
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: gh release edit "${GITHUB_REF_NAME}" --title "MK Docente Studio ${GITHUB_REF_NAME#v}" --notes-file NOTAS.md --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
