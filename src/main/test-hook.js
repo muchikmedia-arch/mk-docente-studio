@@ -22,6 +22,7 @@ async function ejecutar(win) {
     fs.writeFileSync(path.join(out, nombre + '.png'), img.toPNG());
   };
   const errores = [];
+  if (process.env.MKDS_TEST_GUIA) return capturasGuia(win, js, foto, out, fixtures);
   if (process.env.MKDS_TEST_CIERRE) {
     // Exporta un PDF y cierra la ventana: el programa debe terminar solo.
     await js(`document.querySelector('[data-nueva]').click()`);
@@ -140,6 +141,67 @@ async function ejecutar(win) {
 
   fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify({ r1, r2, r3, r4, errores }, null, 2));
   app.exit(0);
+}
+
+// Capturas limpias para la guía de uso
+async function capturasGuia(win, js, foto, out, fixtures) {
+  win.setContentSize(1280, 760);
+  await espera(500);
+  const limpio = `document.querySelector('#toasts').innerHTML='';`;
+  await foto('g01-inicio');
+  await js(`document.querySelector('[data-nueva]').click()`);
+  await espera(300);
+  await js(`(() => { const i = document.querySelector('#f-ie'); i.value = 'I.E. N.° 80123 San José'; i.dispatchEvent(new Event('input', {bubbles:true}));
+    const s = document.querySelector('#f-seccion'); s.value = 'A'; s.dispatchEvent(new Event('input', {bubbles:true}));
+    const d = document.querySelector('#f-doc'); d.value = 'Prof. Ana Ruiz'; d.dispatchEvent(new Event('input', {bubbles:true}));
+    document.querySelector('[data-seg="grado"] [data-v="5"]').click(); })()`);
+  await espera(300);
+  await foto('g02-aula');
+  await js(`document.querySelector('[data-paso="2"]').click()`);
+  await espera(300);
+  await foto('g03-fuentes');
+  const siagie = await leerArchivoLista(path.join(fixtures, 'nomina-siagie.xlsx'));
+  await js(`__mk.revisarImportacion(${JSON.stringify(siagie)}, 'Nomina_5A_SIAGIE.xlsx')`);
+  await foto('g04-importar');
+  await js(`document.querySelector('.modal [data-ok]').click()`);
+  await espera(400);
+  await js(limpio);
+  await foto('g05-estudiantes');
+  await js(`document.querySelector('[data-paso="3"]').click()`);
+  await espera(300);
+  await js(`document.querySelector('[data-perfil="A"]').click()`);
+  await espera(250);
+  await foto('g06-confirmar');
+  await js(`document.querySelector('.modal [data-si]').click()`);
+  await espera(300);
+  await js(`(() => { const ests = __mk.S.aula.estudiantes;
+    ests[0].rasgos = ['responsable','lector','solidario']; ests[0].logros.MAT='AD'; ests[0].logros.COM='AD'; ests[0].lectora='CR';
+    ests[1].logros.MAT = 'C'; ests[1].logros.COM = 'B'; ests[1].necesidades = ['atencion','habitos']; ests[1].barreras = ['distancia']; ests[1].asistencia='O'; ests[1].faltas='14'; ests[1].lectora='LI';
+    ests[2].logros.COM = 'B'; ests[2].necesidades=['lectura','timidez']; ests[2].lectora='LI';
+    ests.forEach((e, i) => { if (i > 2) e.lectora = 'IN'; });
+    __mk.irPaso(3); })()`);
+  await espera(400);
+  await js(limpio);
+  await foto('g07-llenar');
+  await js(`document.querySelector('[data-colmenu="participa"]').click()`);
+  await foto('g08-menu-columna');
+  await js(`document.querySelector('#pop').innerHTML=''`);
+  await js(`document.querySelector('tr[data-id] [data-tags="rasgos"]').click()`);
+  await foto('g09-menu-tags');
+  await js(`document.querySelector('#pop').innerHTML=''`);
+  await js(`__mk.S.actual = __mk.S.aula.estudiantes[1].id; __mk.irPaso(4)`);
+  await espera(600);
+  await js(limpio);
+  await foto('g10-revisar');
+  await js(`document.querySelector('#papel-marco').scrollTop = 560; setTimeout(() => document.querySelector('#papel .ed[data-campo="fortalezas"]').focus(), 50)`);
+  await espera(300);
+  await foto('g11-editar');
+  await js(`document.querySelector('#papel .ed[data-campo="fortalezas"]').blur(); __mk.abrirCompartir()`);
+  await foto('g12-compartir');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''; __mk.abrirCafe(true)`);
+  await foto('g13-cafe');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''`);
+  require('electron').app.exit(0);
 }
 
 module.exports = { ejecutar };

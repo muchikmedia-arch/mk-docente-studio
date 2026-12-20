@@ -34,6 +34,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Crear la etiqueta de la versión
+        if: steps.ver.outputs.publicar == 'si'
+        shell: bash
+        run: |
+          TAG="v${{ steps.ver.outputs.version }}"
+          if git ls-remote --tags origin "$TAG" | grep -q .; then
+            echo "La etiqueta $TAG ya existe."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$TAG" -m "MK Docente Studio ${{ steps.ver.outputs.version }}"
+            git push origin "$TAG"
+          fi
+
       - uses: actions/setup-node@v4
         if: steps.ver.outputs.publicar == 'si'
         with:
