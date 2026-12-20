@@ -1,11 +1,13 @@
-# Compila el instalador en Windows y lo publica en Releases cada vez que se
-# sube una etiqueta de versión (por ejemplo v1.1.1). Los programas ya
-# instalados detectan la nueva versión y se actualizan solos.
+# Publica una versión nueva cada vez que cambia "version" en package.json.
+# Compila el instalador en Windows y lo sube a Releases junto con latest.yml;
+# los programas ya instalados detectan la nueva versión y se actualizan solos.
+# Si esa versión ya está publicada, no hace nada.
 name: Publicar versión
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json', 'NOTAS.md', '.github/workflows/publicar.yml']
   workflow_dispatch:
 
 permissions:
@@ -16,18 +18,40 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: ¿Esta versión ya está publicada?
+        id: ver
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" > /dev/null 2>&1; then
+            echo "publicar=no" >> "$GITHUB_OUTPUT"
+            echo "La versión v$V ya está publicada; no se hace nada."
+          else
+            echo "publicar=si" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - uses: actions/setup-node@v4
+        if: steps.ver.outputs.publicar == 'si'
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+
+      - if: steps.ver.outputs.publicar == 'si'
+        run: npm ci
+
       - name: Compilar y publicar el instalador
+        if: steps.ver.outputs.publicar == 'si'
         run: npx electron-builder --win --x64 --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Título y notas de la versión
-        if: startsWith(github.ref, 'refs/tags/')
+        if: steps.ver.outputs.publicar == 'si'
         shell: bash
-        run: gh release edit "${GITHUB_REF_NAME}" --title "MK Docente Studio ${GITHUB_REF_NAME#v}" --notes-file NOTAS.md --latest
+        run: gh release edit "v${{ steps.ver.outputs.version }}" --title "MK Docente Studio ${{ steps.ver.outputs.version }}" --notes-file NOTAS.md --latest
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
