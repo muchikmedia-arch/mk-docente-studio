@@ -1,0 +1,1389 @@
+// MK Docente Studio — interfaz principal (módulo Ficha de Trayectoria)
+import * as G from './generator.js';
+import * as C from './curriculo.js';
+import * as Imp from './importer.js';
+import { fichaHTML, documentoPDF, FICHA_CSS } from './ficha-html.js';
+import { I, LOGO } from './iconos.js';
+
+const api = window.api;
+const $ = (sel, el = document) => el.querySelector(sel);
+const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const S = {
+  info: { version: '', empaquetado: false, carpetaDatos: '' },
+  ajustes: { tema: 'sistema', texto: 'normal', autoUpdate: true },
+  aulas: [],
+  aula: null,
+  paso: 1,
+  sel: new Set(),
+  actual: null,
+  buscar: '',
+  zoom: 0.9,
+  update: null,
+};
+
+// Etiquetas cortas para la grilla
+const CORTO = { MAT: 'Mat.', COM: 'Com.', PS: 'P. Social', CYT: 'CyT', ING: 'Inglés', ART: 'Arte', EF: 'Ed. Física', REL: 'Religión', DPCC: 'DPCC', CCSS: 'CC. SS.', EPT: 'EPT', CAS: 'Cast. L2', PSI: 'Psicomotriz' };
+const FREC_CORTO = { S: 'Siempre', O: 'Ocasional', C: 'Casi nunca' };
+const SIT_CORTO = { AC: 'Sí, apr. y comp.', C: 'Sí, comport.', N: 'No' };
+const REL_CORTO = { MB: 'Muy buena', B: 'Buena', R: 'Regular', D: 'Difícil' };
+const SEXO_LETRA = (s) => (s === 'F' ? 'M' : s === 'M' ? 'H' : '?');
+
+// Enlace para compartir el programa (página de descarga)
+const ENLACE_DESCARGA = 'https://github.com/muchikmedia-arch/mk-docente-studio#descargar';
+const MENSAJE_COMPARTIR = 'Hola colega 👋 Te comparto MK Docente Studio, un programa gratuito para Windows que llena las Fichas de Trayectoria Educativa (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU) de todo el aula en minutos y las descarga en Word o PDF. Carga la lista desde Excel, Word o el SIAGIE y funciona sin internet. Descárgalo aquí:';
+
+// Avisos de los datos que pide la norma pero no tienen espacio en el Anexo 3
+const RM = 'La R.M. N.° 751-2026-MINEDU';
+const TIP = {
+  lectora: `Opcional. ${RM} (numeral 6.1.1, literal g) pide indicar el nivel alcanzado en comprensión lectora, pero el Anexo 3 no tiene un espacio para eso. Si lo marcas, el programa lo escribe dentro de la fila de Comunicación.`,
+  contacto: `Opcional. ${RM} (numeral 6.1.1, literal g) pide el dato de contacto de los padres de familia, pero el Anexo 3 no tiene un espacio para eso. Si lo escribes, se agrega una fila al final de los Datos generales.`,
+  faltas: `Opcional. ${RM} (numeral 6.1.1, literal g) pide reportar la asistencia y la puntualidad cuando hay inasistencia recurrente. El Anexo 3 solo tiene casillas: si escribes cuántas faltas o tardanzas tuvo, el programa lo agrega en «Describa brevemente».`,
+  conducta: `${RM} (numeral 6.1.3) indica que la nota de conducta va de 0 a 20. Si es menor a 11, la descripción es obligatoria (numeral 6.1.4) y el estudiante tiene matrícula condicional para el siguiente año.`,
+  hermanos: 'Cuántos hermanos son en total, contando al estudiante. Si es hijo(a) único(a), escribe 1.',
+  lugar: 'Qué número de hijo(a) es: 1 = el mayor. No puede ser mayor que el número de hermanos.',
+};
+const ICONO_INFO = '<span class="opc" aria-hidden="true">i</span>';
+
+// =====================================================================
+// Arranque
+// =====================================================================
+async function iniciar() {
+  try { S.info = await api.info(); } catch { /* vista previa sin Electron */ }
+  try { S.ajustes = await api.ajustes.leer(); } catch { /* ok */ }
+  aplicarAjustes();
+  comprobarQR();
+  api.actualizar?.alEvento?.(alEventoUpdate);
+  api.exportar?.alProgreso?.(({ n, total }) => {
+    const b = $('#prog-exp div');
+    if (b) b.style.width = `${Math.round((n / total) * 100)}%`;
+    const t = $('#prog-exp-txt');
+    if (t) t.textContent = `${n} de ${total}`;
+  });
+  await irInicio();
+}
+
+function aplicarAjustes() {
+  const r = document.documentElement;
+  r.dataset.theme = S.ajustes.tema === 'oscuro' ? 'dark' : S.ajustes.tema === 'claro' ? 'light' : '';
+  if (!r.dataset.theme) delete r.dataset.theme;
+  r.dataset.texto = S.ajustes.texto || 'normal';
+}
+
+// =====================================================================
+// Guardado automático
+// =====================================================================
+let tGuardar = null;
+function guardar() {
+  if (!S.aula) return;
+  S.aula.modificado = new Date().toISOString();
+  const ind = $('#guardado');
+  if (ind) ind.textContent = 'Guardando…';
+  clearTimeout(tGuardar);
+  tGuardar = setTimeout(async () => {
+    try {
+      await api.aulas.guardar(S.aula);
+      const i2 = $('#guardado');
+      if (i2) i2.textContent = 'Guardado en esta PC ✓';
+    } catch (e) {
+      toast('No se pudo guardar: ' + e.message, { error: true });
+    }
+  }, 350);
+}
+async function guardarYa() {
+  if (!S.aula) return;
+  clearTimeout(tGuardar);
+  await api.aulas.guardar(S.aula);
+}
+
+// =====================================================================
+// Estructura general
+// =====================================================================
+function tituloAula(a) {
+  if (!a) return '';
+  const n = C.NIVELES[a.nivel];
+  const g = n.grados.find((x) => x.id === String(a.grado))?.label || a.grado;
+  return `${n.nombre} · ${g}${a.nivel === 'inicial' ? '' : ' grado'}${a.seccion ? ` “${a.seccion}”` : ''} · ${a.anio}`;
+}
+
+function shell(contenido) {
+  const enAula = !!S.aula;
+  $('#app').innerHTML = `
+  <header class="top">
+    <div class="marca">${LOGO}<div>MK Docente Studio<small>Ficha de Trayectoria · Anexo N.° 3</small></div></div>
+    <div class="titulo-aula">${enAula ? `<span class="muted">›</span><b>${esc(tituloAula(S.aula))}</b><span class="guardado" id="guardado">Guardado en esta PC ✓</span>` : ''}</div>
+    <div class="acciones">
+      ${enAula ? `<button class="btn fantasma" data-acc="inicio">${I.casa}Mis aulas</button>` : ''}
+      <button class="btn sec" data-acc="compartir" title="Compartir el programa con tus colegas">${I.compartir}Compartir</button>
+      <button class="btn fantasma icono" data-acc="ajustes" title="Ajustes">${I.engrane}</button>
+      <button class="btn fantasma icono" data-acc="acerca" title="Acerca de">${I.info}</button>
+    </div>
+  </header>
+  <div id="banner"></div>
+  ${enAula ? pasosHTML() : ''}
+  <main class="contenido" id="contenido">${contenido}</main>
+  <footer class="pie">
+    <span>MK Docente Studio ${esc(S.info.version || '')} · Hecho por Muchik Media | Apps · Trujillo, Perú</span>
+    <span style="flex:1"></span>
+    <button class="btn fantasma chico" data-acc="compartir">${I.compartir}Compartir con colegas</button>
+    ${S.qr ? `<button class="btn chico cafe" data-acc="colabora">☕ Colabora</button>` : ''}
+  </footer>`;
+  pintarBanner();
+}
+
+function pasosHTML() {
+  const a = S.aula;
+  const n = a.estudiantes.length;
+  const pasos = [
+    ['Tu aula', true],
+    [`Estudiantes${n ? ` (${n})` : ''}`, n > 0],
+    ['Llenar fichas', n > 0 && a.estudiantes.some((e) => Object.keys(e.logros).length)],
+    ['Revisar y descargar', false],
+  ];
+  return `<nav class="pasos">${pasos.map(([t, hecho], i) => `
+    <button class="paso ${S.paso === i + 1 ? 'activo' : ''} ${hecho && S.paso !== i + 1 ? 'hecho' : ''}" data-paso="${i + 1}">
+      <span class="num">${hecho && S.paso !== i + 1 ? '✓' : i + 1}</span>${t}</button>`).join('')}</nav>`;
+}
+
+document.addEventListener('click', async (e) => {
+  const acc = e.target.closest('[data-acc]');
+  if (acc) {
+    const a = acc.dataset.acc;
+    if (a === 'inicio') { await guardarYa(); irInicio(); }
+    if (a === 'ajustes') abrirAjustes();
+    if (a === 'acerca') abrirAcerca();
+    if (a === 'compartir') abrirCompartir();
+    if (a === 'colabora') abrirCafe();
+    return;
+  }
+  const p = e.target.closest('.pasos [data-paso]');
+  if (p) irPaso(Number(p.dataset.paso));
+});
+
+function irPaso(n) {
+  if (!S.aula) return;
+  if (n > 1 && !S.aula.estudiantes.length && n !== 2) {
+    toast('Primero agrega a tus estudiantes.');
+    n = 2;
+  }
+  S.paso = n;
+  cerrarPop();
+  shell('');
+  const cont = $('#contenido');
+  if (n === 1) pasoAula(cont);
+  if (n === 2) pasoEstudiantes(cont);
+  if (n === 3) pasoLlenar(cont);
+  if (n === 4) pasoRevisar(cont);
+  cont.scrollTop = 0;
+}
+
+// =====================================================================
+// Inicio: mis aulas
+// =====================================================================
+async function irInicio() {
+  S.aula = null;
+  S.sel.clear();
+  try { S.aulas = await api.aulas.listar(); } catch { S.aulas = []; }
+  const tarjetas = S.aulas.map((a) => {
+    const n = C.NIVELES[a.nivel] || C.NIVELES.primaria;
+    const g = n.grados.find((x) => x.id === String(a.grado))?.label || a.grado;
+    const fecha = a.modificado ? new Date(a.modificado).toLocaleDateString('es-PE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+    return `<div class="aula-card" role="button" tabindex="0" data-abrir="${esc(a.id)}">
+      <span class="nivel">${n.nombre} · ${esc(a.anio)}</span>
+      <span class="grado">${esc(g)}${a.nivel === 'inicial' ? '' : ' grado'}${a.seccion ? ` “${esc(a.seccion)}”` : ''}</span>
+      ${a.ie ? `<span class="muted small">${esc(a.ie)}</span>` : ''}
+      <span class="meta">${a.estudiantes} estudiante${a.estudiantes === 1 ? '' : 's'} · ${esc(fecha)}</span>
+      <button class="btn chico peligro borrar" data-borrar="${esc(a.id)}" title="Eliminar aula">${I.basura}</button>
+    </div>`;
+  }).join('');
+  shell(`<div class="pagina">
+    <section class="hero">
+      <div>
+        <h1>Fichas de trayectoria de todo tu aula, en minutos</h1>
+        <p>Carga tu lista de estudiantes, marca lo que corresponde a cada uno en una sola tabla y el programa redacta las fichas del Anexo N.° 3 (R.M. N.° 751-2026-MINEDU). Luego las revisas y descargas en Word o PDF.</p>
+        <div class="chips-info">
+          <span class="chip-info">${I.escudo}Tus datos se quedan en esta PC</span>
+          <span class="chip-info">${I.rayo}Funciona sin internet</span>
+          <span class="chip-info">${I.usuarios}Inicial, Primaria y Secundaria</span>
+        </div>
+      </div>
+      <button class="btn pri grande" data-nueva>${I.mas}Nueva aula</button>
+    </section>
+    <div class="cab"><div><h1>Mis aulas</h1><p>Cada aula guarda su lista y sus fichas. Puedes volver cuando quieras.</p></div></div>
+    <div class="aulas">
+      <button class="aula-card nueva" data-nueva>${I.mas}<span>Crear una nueva aula</span></button>
+      ${tarjetas}
+    </div>
+  </div>`);
+  const cont = $('#contenido');
+  cont.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-borrar]');
+    if (b) {
+      e.stopPropagation();
+      const a = S.aulas.find((x) => x.id === b.dataset.borrar);
+      if (await confirmar('¿Eliminar esta aula?', `Se moverá a la papelera dentro de la carpeta de datos del programa${a ? ` (${a.estudiantes} estudiantes)` : ''}.`, 'Eliminar', true)) {
+        await api.aulas.eliminar(b.dataset.borrar);
+        irInicio();
+      }
+      return;
+    }
+    if (e.target.closest('[data-nueva]')) return nuevaAula();
+    const ab = e.target.closest('[data-abrir]');
+    if (ab) abrirAula(ab.dataset.abrir);
+  });
+  cont.addEventListener('keydown', (e) => {
+    const ab = e.target.closest('[data-abrir]');
+    if (ab && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); abrirAula(ab.dataset.abrir); }
+  });
+}
+
+function migrar(a) {
+  a.estudiantes = (a.estudiantes || []).map((e) => G.nuevoEstudiante(e));
+  if (a.encabezado === undefined) a.encabezado = true;
+  return a;
+}
+
+async function abrirAula(id) {
+  try {
+    S.aula = migrar(await api.aulas.abrir(id));
+    S.sel.clear();
+    S.actual = S.aula.estudiantes[0]?.id || null;
+    irPaso(S.aula.estudiantes.length ? 3 : 2);
+  } catch (e) {
+    toast('No se pudo abrir el aula: ' + e.message, { error: true });
+  }
+}
+
+function nuevaAula() {
+  S.aula = G.nuevaAula({ nivel: 'primaria' });
+  S.actual = null;
+  guardar();
+  irPaso(1);
+}
+
+// =====================================================================
+// Paso 1: datos del aula
+// =====================================================================
+function pasoAula(cont) {
+  const a = S.aula;
+  const nivel = C.NIVELES[a.nivel];
+  const areasNivel = C.AREAS_NIVEL[a.nivel];
+  cont.innerHTML = `<div class="pagina">
+    <div class="cab"><div><h1>¿De qué aula son las fichas?</h1><p>Estos datos se repiten en todas las fichas. Los escribes una sola vez.</p></div></div>
+    <div class="tarjeta pad form">
+      <div class="campo"><span class="lbl">Nivel</span>
+        <div class="seg" data-seg="nivel">${Object.entries(C.NIVELES).map(([k, n]) => `<button class="${a.nivel === k ? 'on' : ''}" data-v="${k}">${n.nombre}</button>`).join('')}</div>
+      </div>
+      <div class="fila2">
+        <div class="campo"><span class="lbl">${a.nivel === 'inicial' ? 'Edad del aula' : 'Grado que cursaron'}</span>
+          <div class="seg" data-seg="grado">${nivel.grados.map((g) => `<button class="${String(a.grado) === g.id ? 'on' : ''}" data-v="${g.id}">${g.label}</button>`).join('')}</div>
+        </div>
+        <div class="fila2">
+          <div class="campo"><label for="f-seccion">Sección</label><input id="f-seccion" class="input" data-f="seccion" value="${esc(a.seccion)}" maxlength="20" placeholder="A, B, Única…"></div>
+          <div class="campo"><label for="f-anio">Año de la ficha</label><input id="f-anio" class="input" data-f="anio" value="${esc(a.anio)}" maxlength="4" inputmode="numeric"><div class="ayuda">El año escolar que termina.</div></div>
+        </div>
+      </div>
+      <div class="fila2">
+        <div class="campo"><label for="f-ie">Institución educativa <span class="muted small">(opcional)</span></label><input id="f-ie" class="input" data-f="ie" value="${esc(a.ie)}" placeholder="Ej.: I.E. N.° 80123 San José"><div class="ayuda">Aparece en el encabezado de cada ficha.</div></div>
+        <div class="campo"><label for="f-doc">Docente o tutor(a) <span class="muted small">(opcional)</span></label><input id="f-doc" class="input" data-f="docente" value="${esc(a.docente)}" placeholder="Tu nombre, si quieres que aparezca bajo la firma"></div>
+      </div>
+      <div class="campo"><span class="lbl">Áreas que aparecen en la ficha</span>
+        <div class="chk-areas">${areasNivel.map(([id]) => `<label class="chk ${a.areas.includes(id) ? 'on' : ''}"><input type="checkbox" data-area="${id}" ${a.areas.includes(id) ? 'checked' : ''}>${esc(C.AREAS[id].nombre)}</label>`).join('')}</div>
+        <div class="ayuda">Si no calificas un área, déjala marcada: su fila saldrá en blanco para llenarla a mano. Al final siempre está la fila “Otras”.</div>
+      </div>
+      <div class="fila3">
+        <div class="campo"><span class="lbl" data-tip="${esc(TIP.conducta)}">Nota de conducta ${ICONO_INFO}</span>
+          <div class="seg" data-seg="conductaEscala"><button class="${a.conductaEscala === 'literal' ? 'on' : ''}" data-v="literal">AD · A · B · C</button><button class="${a.conductaEscala === 'numerica' ? 'on' : ''}" data-v="numerica">0 a 20</button></div>
+          <div class="ayuda">La norma pide de 0 a 20.</div>
+        </div>
+        <div class="campo"><span class="lbl">Nombre en la ficha</span>
+          <div class="seg" data-seg="formatoNombre"><button class="${a.formatoNombre === 'nombres' ? 'on' : ''}" data-v="nombres">Nombres Apellidos</button><button class="${a.formatoNombre === 'apellidos' ? 'on' : ''}" data-v="apellidos">Apellidos, Nombres</button></div>
+        </div>
+        <div class="campo"><span class="lbl">Opciones de la hoja</span>
+          <label class="switch"><input type="checkbox" data-op="encabezado" ${a.encabezado !== false ? 'checked' : ''}>Encabezado con el número de la R.M.</label>
+          <label class="switch" style="margin-top:6px"><input type="checkbox" data-op="firma" ${a.firma ? 'checked' : ''}>Espacio para la firma del docente</label>
+        </div>
+      </div>
+    </div>
+    <div class="tarjeta pad opcionales">
+      <h2>Datos opcionales que pide la norma</h2>
+      <p class="muted" style="margin:2px 0 10px">La R.M. N.° 751-2026-MINEDU pide estos datos, pero el formato del Anexo 3 no tiene un espacio para ellos. No son obligatorios: si los llenas, el programa los agrega a la ficha; si los dejas vacíos, la ficha sale igual que el formato oficial.</p>
+      <ul>
+        <li data-tip="${esc(TIP.lectora)}"><b>Nivel de comprensión lectora</b> ${ICONO_INFO}<span class="muted"> · se marca en «Llenar fichas» y se escribe en la fila de Comunicación.</span></li>
+        <li data-tip="${esc(TIP.contacto)}"><b>Contacto de los padres</b> ${ICONO_INFO}<span class="muted"> · se escribe en «Estudiantes» y se agrega a los Datos generales.</span></li>
+        <li data-tip="${esc(TIP.faltas)}"><b>Número de faltas y tardanzas</b> ${ICONO_INFO}<span class="muted"> · se escribe en «Llenar fichas» y se agrega en «Describa brevemente».</span></li>
+      </ul>
+    </div>
+    <div class="pie-paso"><span></span><button class="btn pri grande" data-sig>Siguiente: estudiantes ${I.der}</button></div>
+  </div>`;
+
+  cont.oninput = (e) => {
+    const f = e.target.dataset.f;
+    if (f) {
+      a[f] = f === 'anio' ? e.target.value.replace(/\D/g, '').slice(0, 4) : e.target.value;
+      if (f === 'anio') e.target.value = a.anio;
+      guardar();
+      const t = $('.titulo-aula b');
+      if (t) t.textContent = tituloAula(a);
+    }
+  };
+  cont.onchange = (e) => {
+    const ar = e.target.dataset.area;
+    if (ar) {
+      if (e.target.checked) { if (!a.areas.includes(ar)) a.areas.push(ar); } else a.areas = a.areas.filter((x) => x !== ar);
+      e.target.closest('.chk').classList.toggle('on', e.target.checked);
+      guardar();
+    }
+    const op = e.target.dataset.op;
+    if (op) { a[op] = e.target.checked; guardar(); }
+  };
+  cont.onclick = async (e) => {
+    const b = e.target.closest('[data-seg] button');
+    if (b) {
+      const campo = b.parentElement.dataset.seg;
+      const v = b.dataset.v;
+      if (campo === 'nivel' && v !== a.nivel) {
+        const conDatos = a.estudiantes.some((x) => Object.keys(x.logros).length);
+        if (conDatos && !(await confirmar('¿Cambiar el nivel?', 'Las áreas cambiarán y las notas de las áreas que no existen en el nuevo nivel no aparecerán en las fichas.', 'Cambiar nivel'))) return;
+        a.nivel = v;
+        a.grado = C.NIVELES[v].grados[v === 'inicial' ? 2 : 0].id;
+        a.areas = C.AREAS_NIVEL[v].filter(([, on]) => on).map(([id]) => id);
+        a.conductaEscala = 'numerica';
+      } else {
+        a[campo] = v;
+      }
+      guardar();
+      irPaso(1);
+      return;
+    }
+    if (e.target.closest('[data-sig]')) irPaso(2);
+  };
+}
+
+// =====================================================================
+// Paso 2: estudiantes
+// =====================================================================
+function pasoEstudiantes(cont) {
+  const a = S.aula;
+  const filas = a.estudiantes.map((e, i) => `<tr data-id="${e.id}">
+    <td class="n">${i + 1}</td>
+    <td><input data-c="apellidos" value="${esc(e.apellidos)}" placeholder="Apellidos"></td>
+    <td><input data-c="nombres" value="${esc(e.nombres)}" placeholder="Nombres"></td>
+    <td style="width:120px"><select data-c="sexo" class="${e.sexo ? '' : 'adiv'}"><option value="">¿?</option><option value="M" ${e.sexo === 'M' ? 'selected' : ''}>Hombre</option><option value="F" ${e.sexo === 'F' ? 'selected' : ''}>Mujer</option></select></td>
+    <td style="width:80px"><input class="num" data-c="edad" value="${esc(e.edad)}" inputmode="numeric" maxlength="2" placeholder="—"></td>
+    <td style="width:92px"><input class="num ${G.errorHermanos(e) ? 'error' : ''}" data-c="hermanos" value="${esc(e.hermanos)}" inputmode="numeric" maxlength="2" placeholder="—"></td>
+    <td style="width:92px"><input class="num ${G.errorHermanos(e) ? 'error' : ''}" data-c="lugar" value="${esc(e.lugar)}" inputmode="numeric" maxlength="2" placeholder="—" ${G.errorHermanos(e) ? `data-tip="${esc(G.errorHermanos(e))}"` : ''}></td>
+    <td><input data-c="apoderado" value="${esc(e.apoderado)}" placeholder="Opcional"></td>
+    <td style="width:130px"><input data-c="celular" value="${esc(e.celular)}" inputmode="tel" maxlength="15" placeholder="Opcional"></td>
+    <td style="width:44px"><button class="btn fantasma icono chico" data-quitar title="Quitar">${I.x}</button></td>
+  </tr>`).join('');
+  const sinSexo = a.estudiantes.filter((e) => !e.sexo).length;
+  const conErrorHermanos = a.estudiantes.filter((e) => G.errorHermanos(e)).length;
+  cont.innerHTML = `<div class="pagina">
+    <div class="cab"><div><h1>Tus estudiantes</h1><p>Trae tu lista desde donde la tengas. No hace falta escribir uno por uno.</p></div></div>
+    <div class="fuentes">
+      <button class="fuente pegar" data-imp="pegar">${I.pegar}Pegar lista<small>Copia y pega, uno por línea</small></button>
+      <button class="fuente excel" data-imp="excel">${I.excel}Desde Excel<small>.xlsx, .xls, .csv</small></button>
+      <button class="fuente word" data-imp="word">${I.word}Desde Word<small>Tabla o lista .docx</small></button>
+      <button class="fuente siagie" data-imp="siagie">${I.siagie}Desde SIAGIE<small>Nómina en Excel o PDF</small></button>
+      <button class="fuente pdf" data-imp="pdf">${I.pdf}Desde PDF<small>Lista o nómina en PDF</small></button>
+      <button class="fuente mano" data-imp="mano">${I.lapiz}Escribir a mano<small>Agregar una fila</small></button>
+    </div>
+    <div style="height:18px"></div>
+    ${a.estudiantes.length ? `
+      <div class="barra-grilla">
+        <b>${a.estudiantes.length} estudiante${a.estudiantes.length === 1 ? '' : 's'}</b>
+        ${sinSexo ? `<span class="aviso" style="padding:5px 10px">${I.alerta}<span>Falta indicar si es hombre o mujer en ${sinSexo}. Sirve para redactar bien (“tímido” o “tímida”).</span></span>` : ''}
+        <span class="aviso error ${conErrorHermanos ? '' : 'hidden'}" id="aviso-hermanos" style="padding:5px 10px">${I.alerta}<span>Revisa los números en rojo: el lugar que ocupa no puede ser mayor que el número de hermanos.</span></span>
+        <span style="flex:1"></span>
+        <button class="btn chico" data-ordenar>${I.orden}Ordenar A–Z</button>
+        <button class="btn chico peligro" data-vaciar>${I.basura}Quitar todos</button>
+      </div>
+      <div class="marco-tabla"><table class="tabla-est">
+        <thead><tr><th>N.°</th><th>Apellidos</th><th>Nombres</th><th>Sexo</th><th>Edad</th>
+          <th data-tip="${esc(TIP.hermanos)}">Hermanos (total) ${ICONO_INFO}</th><th data-tip="${esc(TIP.lugar)}">Lugar ${ICONO_INFO}</th>
+          <th data-tip="${esc(TIP.contacto)}">Padre, madre o apoderado ${ICONO_INFO}</th><th data-tip="${esc(TIP.contacto)}">Celular ${ICONO_INFO}</th><th></th></tr></thead>
+        <tbody>${filas}</tbody></table></div>
+      <p class="muted small">La edad, los hermanos y el lugar que ocupa son opcionales: si los dejas vacíos, quedan en blanco en la ficha para llenarlos a mano. En «Hermanos» va cuántos son en total, contando al estudiante (hijo único = 1). El contacto de los padres también es opcional.</p>`
+    : `<div class="tarjeta vacio"><p><b>Aún no hay estudiantes en esta aula.</b></p><p>Elige arriba de dónde traer tu lista.</p></div>`}
+    <div class="pie-paso"><button class="btn" data-ant>${I.izq} Tu aula</button>${a.estudiantes.length ? `<button class="btn pri grande" data-sig>Siguiente: llenar fichas ${I.der}</button>` : ''}</div>
+  </div>`;
+
+  cont.onclick = async (e) => {
+    const imp = e.target.closest('[data-imp]');
+    if (imp) return importar(imp.dataset.imp);
+    if (e.target.closest('[data-ant]')) return irPaso(1);
+    if (e.target.closest('[data-sig]')) return irPaso(3);
+    if (e.target.closest('[data-ordenar]')) {
+      a.estudiantes.sort((x, y) => G.nombreLista(x).localeCompare(G.nombreLista(y), 'es', { sensitivity: 'base' }));
+      guardar(); return irPaso(2);
+    }
+    if (e.target.closest('[data-vaciar]')) {
+      if (await confirmar('¿Quitar a todos los estudiantes?', 'Se borrará la lista y lo que hayas llenado en sus fichas.', 'Quitar todos', true)) {
+        a.estudiantes = []; guardar(); irPaso(2);
+      }
+      return;
+    }
+    const q = e.target.closest('[data-quitar]');
+    if (q) {
+      const id = q.closest('tr').dataset.id;
+      a.estudiantes = a.estudiantes.filter((x) => x.id !== id);
+      guardar(); irPaso(2);
+    }
+  };
+  cont.oninput = (e) => {
+    const c = e.target.dataset.c;
+    if (!c) return;
+    const est = a.estudiantes.find((x) => x.id === e.target.closest('tr').dataset.id);
+    let v = e.target.value;
+    if (['edad', 'hermanos', 'lugar'].includes(c)) { v = v.replace(/\D/g, '').slice(0, 2); e.target.value = v; }
+    if (c === 'celular') { v = v.replace(/[^\d +]/g, '').slice(0, 15); e.target.value = v; }
+    est[c] = v;
+    if (c === 'sexo') e.target.classList.toggle('adiv', !v);
+    if (c === 'hermanos' || c === 'lugar') {
+      const err = G.errorHermanos(est);
+      const tr = e.target.closest('tr');
+      for (const inp of $$('[data-c="hermanos"], [data-c="lugar"]', tr)) inp.classList.toggle('error', !!err);
+      const lug = $('[data-c="lugar"]', tr);
+      if (err) lug.dataset.tip = err; else delete lug.dataset.tip;
+      if (err) mostrarTip(lug, err); else ocultarTip();
+      $('#aviso-hermanos')?.classList.toggle('hidden', !a.estudiantes.some((x) => G.errorHermanos(x)));
+    }
+    guardar();
+  };
+}
+
+// ---------------------------------------------------------------- Importar
+async function importar(tipo) {
+  if (tipo === 'mano') {
+    S.aula.estudiantes.push(G.nuevoEstudiante());
+    guardar();
+    irPaso(2);
+    setTimeout(() => { const ins = $$('.tabla-est tbody tr:last-child input'); ins[0]?.focus(); }, 30);
+    return;
+  }
+  if (tipo === 'pegar') return modalPegar();
+  const filtros = {
+    excel: [{ name: 'Hojas de cálculo', extensions: ['xlsx', 'xls', 'xlsm', 'csv', 'ods'] }],
+    word: [{ name: 'Documentos de Word', extensions: ['docx', 'doc'] }],
+    siagie: [{ name: 'Nómina del SIAGIE (Excel o PDF)', extensions: ['xls', 'xlsx', 'pdf', 'htm', 'html'] }],
+    pdf: [{ name: 'PDF', extensions: ['pdf'] }],
+  }[tipo];
+  const titulo = { excel: 'Elige tu lista en Excel', word: 'Elige tu lista en Word', siagie: 'Elige la nómina descargada del SIAGIE', pdf: 'Elige la lista en PDF' }[tipo];
+  const ruta = await api.archivo.elegir({ titulo, filtros: [...filtros, { name: 'Todos los archivos', extensions: ['*'] }] });
+  if (!ruta) return;
+  const espera = modalEspera('Leyendo la lista…');
+  const r = await api.archivo.leerLista(ruta);
+  espera.cerrar();
+  if (r.error) return toast(r.error, { error: true });
+  const nombre = ruta.split(/[\\/]/).pop();
+  revisarImportacion(r, nombre);
+}
+
+function modalPegar() {
+  const m = modal(`
+    <div class="modal-cab"><h2>Pegar la lista de estudiantes</h2></div>
+    <div class="modal-cuerpo">
+      <p class="muted" style="margin-top:0">Copia la lista desde Excel, Word, el SIAGIE, WhatsApp o donde la tengas, y pégala aquí (Ctrl + V). Un estudiante por línea.</p>
+      <textarea class="input" id="txt-pegar" placeholder="PUMA CONDORI, Yeni Maribel&#10;COAQUIRA ARCE, Franco Javier&#10;VILCA MEDINA, Antonella&#10;…"></textarea>
+    </div>
+    <div class="modal-pie"><button class="btn" data-cerrar>Cancelar</button><button class="btn pri" data-ok>Continuar</button></div>`, { clase: 'medio' });
+  const ta = $('#txt-pegar', m.el);
+  setTimeout(() => ta.focus(), 30);
+  $('[data-ok]', m.el).onclick = () => {
+    if (!ta.value.trim()) return ta.focus();
+    m.cerrar();
+    revisarImportacion({ tipo: 'texto', texto: ta.value }, 'texto pegado');
+  };
+}
+
+function revisarImportacion(fuente, origen) {
+  let hoja = 0;
+  const hojas = fuente.hojas && fuente.hojas.length > 1 ? fuente.hojas : null;
+  const fuenteHoja = () => (hojas ? { tipo: 'tabla', filas: hojas[hoja].filas } : fuente);
+  let an = Imp.analizarFuente(fuenteHoja());
+  // Si la primera hoja no tiene nombres, buscar la que sí
+  if (hojas) {
+    let mejor = 0; let mejorN = -1;
+    hojas.forEach((h, i) => {
+      const t = Imp.analizarFuente({ tipo: 'tabla', filas: h.filas });
+      const n = Imp.construirEstudiantes(t.rows, t.mapping).length;
+      if (n > mejorN) { mejorN = n; mejor = i; }
+    });
+    hoja = mejor;
+    an = Imp.analizarFuente(fuenteHoja());
+  }
+  let orden = 'auto';
+  const reemplazar = { v: S.aula.estudiantes.length === 0 };
+  let lista = [];
+  let excluidos = new Set();
+
+  const m = modal('', { clase: 'ancho' });
+  const pintar = () => {
+    lista = Imp.construirEstudiantes(an.rows, an.mapping, { orden });
+    const multi = an.ancho > 1;
+    const usaCompleto = an.mapping.includes('completo') || (!an.mapping.some((t) => ['apellidos', 'paterno', 'materno'].includes(t)) && an.mapping.includes('nombres'));
+    const muestra = an.rows.slice(0, 6);
+    const incl = lista.filter((_, i) => !excluidos.has(i)).length;
+    m.el.innerHTML = `
+      <div class="modal-cab"><h2>Revisa la lista antes de agregarla</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+      <div class="modal-cuerpo">
+        <p class="muted" style="margin:0 0 10px">Se encontraron <b style="color:var(--text)">${lista.length} estudiantes</b> en «${esc(origen)}». Quita la marca a las filas que no sean estudiantes.</p>
+        ${hojas ? `<div class="campo" style="margin-bottom:10px"><span class="lbl">Hoja del Excel</span><div class="seg" data-hoja>${hojas.map((h, i) => `<button class="${i === hoja ? 'on' : ''}" data-v="${i}">${esc(h.nombre)}</button>`).join('')}</div></div>` : ''}
+        ${multi ? `<div class="campo"><span class="lbl">¿Qué hay en cada columna?</span>
+          <div class="mapeo"><table><thead><tr>${an.mapping.map((t, i) => `<th><select data-col="${i}" class="${t !== 'ignorar' ? 'usado' : ''}">${Imp.TIPOS_COLUMNA.map((o) => `<option value="${o.v}" ${o.v === t ? 'selected' : ''}>${o.l}</option>`).join('')}</select></th>`).join('')}</tr></thead>
+          <tbody>${an.header ? `<tr>${an.header.map((h) => `<td><b>${esc(h)}</b></td>`).join('')}</tr>` : ''}${muestra.map((r) => `<tr>${an.mapping.map((_, i) => `<td>${esc(r[i] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>` : ''}
+        ${usaCompleto ? `<div class="campo" style="margin-bottom:10px"><span class="lbl">Orden de los nombres en tu lista</span>
+          <div class="seg" data-orden><button class="${orden === 'auto' ? 'on' : ''}" data-v="auto">Detectar solo</button><button class="${orden === 'apellidos' ? 'on' : ''}" data-v="apellidos">Primero apellidos</button><button class="${orden === 'nombres' ? 'on' : ''}" data-v="nombres">Primero nombres</button></div></div>` : ''}
+        ${lista.length ? `<div class="marco-tabla" style="max-height:38vh"><table class="tabla-est">
+          <thead><tr><th style="width:40px"><input type="checkbox" data-todos ${excluidos.size ? '' : 'checked'}></th><th>N.°</th><th>Apellidos</th><th>Nombres</th><th>Sexo</th><th>Edad</th></tr></thead>
+          <tbody>${lista.map((e, i) => `<tr><td style="text-align:center"><input type="checkbox" data-inc="${i}" ${excluidos.has(i) ? '' : 'checked'}></td><td class="n">${i + 1}</td>
+            <td style="padding:7px 8px">${esc(e.apellidos) || '<span class="muted">—</span>'}</td><td style="padding:7px 8px">${esc(e.nombres)}</td>
+            <td style="padding:7px 8px" class="${e.sexoAdivinado ? 'muted' : ''}">${e.sexo === 'F' ? 'Mujer' : e.sexo === 'M' ? 'Hombre' : '¿?'}${e.sexoAdivinado && e.sexo ? ' <span class="small">(por el nombre)</span>' : ''}</td>
+            <td style="padding:7px 8px">${esc(e.edad) || '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>`
+        : `<div class="aviso">${I.alerta}<div>No se reconocieron nombres. ${multi ? 'Indica arriba en qué columna están los apellidos y nombres.' : 'Revisa que haya un estudiante por línea.'}</div></div>`}
+      </div>
+      <div class="modal-pie">
+        ${S.aula.estudiantes.length ? `<label class="switch izq"><input type="checkbox" data-reemplazar ${reemplazar.v ? 'checked' : ''}>Reemplazar la lista actual (${S.aula.estudiantes.length})</label>` : '<span class="izq"></span>'}
+        <button class="btn" data-cerrar>Cancelar</button>
+        <button class="btn pri" data-ok ${incl ? '' : 'disabled'}>Agregar ${incl} estudiante${incl === 1 ? '' : 's'}</button>
+      </div>`;
+  };
+  pintar();
+  m.el.onchange = (e) => {
+    const col = e.target.dataset.col;
+    if (col !== undefined) { an.mapping[Number(col)] = e.target.value; excluidos = new Set(); pintar(); return; }
+    if (e.target.dataset.inc !== undefined) {
+      const i = Number(e.target.dataset.inc);
+      if (e.target.checked) excluidos.delete(i); else excluidos.add(i);
+      const incl = lista.length - excluidos.size;
+      const ok = $('[data-ok]', m.el);
+      ok.disabled = !incl;
+      ok.textContent = `Agregar ${incl} estudiante${incl === 1 ? '' : 's'}`;
+      return;
+    }
+    if (e.target.matches('[data-todos]')) {
+      excluidos = e.target.checked ? new Set() : new Set(lista.map((_, i) => i));
+      pintar(); return;
+    }
+    if (e.target.matches('[data-reemplazar]')) reemplazar.v = e.target.checked;
+  };
+  m.el.onclick = (e) => {
+    const o = e.target.closest('[data-orden] button');
+    if (o) { orden = o.dataset.v; pintar(); return; }
+    const h = e.target.closest('[data-hoja] button');
+    if (h) { hoja = Number(h.dataset.v); an = Imp.analizarFuente(fuenteHoja()); excluidos = new Set(); pintar(); return; }
+    if (e.target.closest('[data-ok]')) {
+      const nuevos = lista.filter((_, i) => !excluidos.has(i)).map((x) => G.nuevoEstudiante({
+        apellidos: x.apellidos, nombres: x.nombres, sexo: x.sexo, edad: x.edad, hermanos: x.hermanos, lugar: x.lugar,
+        apoderado: x.apoderado || "", celular: x.celular || "",
+      }));
+      if (reemplazar.v) S.aula.estudiantes = nuevos; else S.aula.estudiantes.push(...nuevos);
+      guardar();
+      m.cerrar();
+      toast(`Se agregaron ${nuevos.length} estudiantes.`);
+      irPaso(2);
+    }
+  };
+}
+
+// =====================================================================
+// Paso 3: llenar fichas (tabla masiva)
+// =====================================================================
+function columnas() {
+  const a = S.aula;
+  const cols = [];
+  for (const id of G.areasDeAula(a)) cols.push({ g: 'Logros de aprendizaje', k: 'logro:' + id, t: CORTO[id] || id, titulo: C.AREAS[id].nombre, tipo: 'logro' });
+  cols.push({ g: 'Lectura (opcional)', k: 'lectora', t: 'Comprensión', titulo: 'Nivel de comprensión lectora', tipo: 'lectora', tip: TIP.lectora });
+  cols.push({ g: 'Conducta', k: 'conducta', t: 'Nota', titulo: 'Nota de conducta', tipo: a.conductaEscala === 'numerica' ? 'numero' : 'logro', tip: TIP.conducta });
+  cols.push({ g: 'Asistencia', k: 'asistencia', t: 'Asiste', titulo: 'Asiste regularmente', tipo: 'frec' });
+  cols.push({ g: 'Asistencia', k: 'faltas', t: 'N.° faltas', titulo: 'Número de faltas en el año (opcional)', tipo: 'cantidad', tip: TIP.faltas });
+  cols.push({ g: 'Asistencia', k: 'puntualidad', t: 'Puntual', titulo: 'Llega puntualmente', tipo: 'frec' });
+  cols.push({ g: 'Asistencia', k: 'tardanzas', t: 'N.° tardanzas', titulo: 'Número de tardanzas en el año (opcional)', tipo: 'cantidad', tip: TIP.faltas });
+  cols.push({ g: 'Asistencia', k: 'justifica', t: 'Justifica', titulo: 'Justifica faltas y tardanzas', tipo: 'frec' });
+  cols.push({ g: 'Familia', k: 'viveCon', t: 'Vive con', titulo: 'Madre · Padre · Otro familiar o cuidador', tipo: 'vive' });
+  cols.push({ g: 'Familia', k: 'participa', t: 'Participa', titulo: 'La familia participa de las actividades', tipo: 'frec' });
+  cols.push({ g: 'Familia', k: 'comunicacion', t: 'Comunicación', titulo: 'Comunicación fluida docente–familia', tipo: 'frec' });
+  cols.push({ g: 'Familia', k: 'situacion', t: '¿Le afectó?', titulo: 'La situación familiar ha afectado su desenvolvimiento', tipo: 'sit' });
+  cols.push({ g: 'Familia', k: 'apoyo', t: 'Apoyo', titulo: 'La familia brinda apoyo específico', tipo: 'frec' });
+  cols.push({ g: 'Estudiante', k: 'relacion', t: 'Relación', titulo: 'Relación con sus compañeros', tipo: 'rel' });
+  cols.push({ g: 'Estudiante', k: 'rasgos', t: 'Fortalezas', titulo: 'Cualidades e intereses', tipo: 'tags', lista: C.RASGOS });
+  cols.push({ g: 'Estudiante', k: 'necesidades', t: 'Necesidades', titulo: 'Debilidades o necesidades', tipo: 'tags', lista: C.NECESIDADES });
+  cols.push({ g: 'Estudiante', k: 'barreras', t: 'Barreras', titulo: 'Barreras educativas', tipo: 'tags', lista: C.BARRERAS });
+  return cols;
+}
+
+function opcionesDe(col) {
+  if (col.tipo === 'logro') return C.LOGROS.map((x) => ({ v: x.v, l: x.v, d: x.l }));
+  if (col.tipo === 'frec') return C.FRECUENCIA.map((x) => ({ v: x.v, l: FREC_CORTO[x.v], d: x.l }));
+  if (col.tipo === 'sit') return C.SITUACION.map((x) => ({ v: x.v, l: SIT_CORTO[x.v], d: x.l }));
+  if (col.tipo === 'rel') return C.RELACION.map((x) => ({ v: x.v, l: REL_CORTO[x.v], d: x.l }));
+  if (col.tipo === 'numero') return Array.from({ length: 21 }, (_, i) => String(20 - i)).map((v) => ({ v, l: v, d: Number(v) < 11 ? `${v} (desaprobada)` : v }));
+  if (col.tipo === 'lectora') {
+    const ini = S.aula.nivel === 'inicial';
+    return C.LECTORA.map((x) => ({ v: x.v, l: ini ? x.li : x.l, d: ini ? x.li : `Nivel ${x.l.toLowerCase()}` }));
+  }
+  return [];
+}
+
+function valor(est, k) {
+  if (k.startsWith('logro:')) return est.logros[k.slice(6)] || '';
+  return est[k];
+}
+function asignar(est, k, v) {
+  if (k.startsWith('logro:')) { if (v) est.logros[k.slice(6)] = v; else delete est.logros[k.slice(6)]; return; }
+  est[k] = v;
+}
+
+function claseValor(col, v) {
+  if (!v) return 'vacio';
+  if (col.tipo === 'logro') return 'v-' + v;
+  if (col.tipo === 'numero') return 'v-' + G.bandaConducta(v, 'numerica');
+  if (col.tipo === 'frec') return v === 'C' ? 'v-Cx' : 'v-' + v;
+  if (col.tipo === 'sit') return v === 'N' ? 'v-S' : 'v-Cx';
+  if (col.tipo === 'rel') return { MB: 'v-S', B: 'v-S', R: 'v-O', D: 'v-Cx' }[v];
+  if (col.tipo === 'lectora') return { CR: 'v-S', IN: 'v-S', LI: 'v-O', NL: 'v-Cx' }[v];
+  return '';
+}
+
+function celdaHTML(est, col) {
+  const v = valor(est, col.k);
+  if (col.tipo === 'vive') {
+    const vc = est.viveCon || {};
+    return `<span class="vive">${[['madre', 'M', 'Madre'], ['padre', 'P', 'Padre'], ['otro', 'O', 'Otro familiar o cuidador']]
+      .map(([k, l, t]) => `<button class="${vc[k] ? 'on' : ''}" data-vive="${k}" title="${t}">${l}</button>`).join('')}</span>`;
+  }
+  if (col.tipo === 'tags') {
+    const ids = v || [];
+    const nombres = ids.map((id) => col.lista.find((x) => x.id === id)?.l).filter(Boolean);
+    const txt = nombres.length ? (nombres.length > 1 ? `${nombres[0]} +${nombres.length - 1}` : nombres[0]) : 'Elegir…';
+    return `<button class="tags-btn ${nombres.length ? '' : 'vacio'}" data-tags="${col.k}" title="${esc(nombres.join(', ') || col.titulo)}">${esc(txt)}</button>`;
+  }
+  if (col.tipo === 'cantidad') {
+    return `<input class="cel cant" data-cant="${col.k}" value="${esc(v ?? '')}" inputmode="numeric" maxlength="3" placeholder="—" title="${esc(col.titulo)}">`;
+  }
+  const ops = opcionesDe(col);
+  return `<select class="cel ${col.tipo === 'logro' ? 'logro' : col.tipo === 'numero' ? '' : 'ancho'} ${claseValor(col, v)}" data-k="${col.k}" title="${esc(col.titulo)}">
+    <option value="">—</option>${ops.map((o) => `<option value="${o.v}" ${String(v) === o.v ? 'selected' : ''}>${esc(o.l)}</option>`).join('')}</select>`;
+}
+
+function pasoLlenar(cont) {
+  const a = S.aula;
+  const cols = columnas();
+  const grupos = [];
+  for (const c of cols) {
+    const g = grupos[grupos.length - 1];
+    if (g && g.g === c.g) g.n++; else grupos.push({ g: c.g, n: 1 });
+  }
+  const q = S.buscar.trim().toLowerCase();
+  const visibles = a.estudiantes.map((e, i) => ({ e, i })).filter(({ e }) => !q || G.nombreLista(e).toLowerCase().includes(q));
+  const filas = visibles.map(({ e, i }) => `<tr data-id="${e.id}" class="${S.sel.has(e.id) ? 'sel' : ''}">
+      <td class="fijo" style="width:36px;text-align:center"><input type="checkbox" data-selec ${S.sel.has(e.id) ? 'checked' : ''}></td>
+      <td class="fijo2 nombre" title="${esc(G.nombreLista(e))}">${i + 1}. ${esc(G.nombreLista(e))}</td>
+      <td><button class="sexo-btn ${e.sexo || 'x'}" data-sexo title="${e.sexo === 'F' ? 'Mujer' : e.sexo === 'M' ? 'Hombre' : 'Indica si es hombre o mujer'} (clic para cambiar)">${SEXO_LETRA(e.sexo)}</button></td>
+      ${cols.map((c) => `<td data-col="${c.k}">${celdaHTML(e, c)}</td>`).join('')}
+      <td><button class="btn chico sec" data-ver title="Ver y editar la ficha">${I.ojo}Ficha</button></td>
+    </tr>`).join('');
+  const nSel = S.sel.size;
+  cont.innerHTML = `<div class="pagina ancha">
+    <section class="rapido">
+      <div class="txt"><h2>${I.rayo.replace('<svg', '<svg style="width:18px;height:18px;vertical-align:-3px;color:var(--warn)"')} Llenado rápido</h2>
+        <p>Elige el nivel de logro que tiene la mayoría de tu aula. Se llenan todas las fichas de una vez; después cambias solo a los que son distintos.</p></div>
+      <div class="perfiles">${C.LOGROS.map((l) => `<button class="perfil" data-perfil="${l.v}"><span class="le ${l.v}">${l.v}</span><span>Todos con<small>${l.l.toLowerCase()}</small></span></button>`).join('')}</div>
+    </section>
+    <div class="barra-grilla">
+      <input class="input buscar" data-buscar placeholder="Buscar estudiante…" value="${esc(S.buscar)}">
+      <span class="muted small">${nSel ? `<b style="color:var(--primary)">${nSel} seleccionado${nSel === 1 ? '' : 's'}</b> · Usa ▾ en una columna para poner el mismo valor solo a ellos.` : 'Consejo: usa ▾ en el título de una columna para poner el mismo valor a todos.'}</span>
+      ${nSel ? '<button class="btn chico" data-limpiar-sel>Quitar selección</button>' : ''}
+      <span style="flex:1"></span>
+      <button class="btn pri" data-sig>Revisar y descargar ${I.der}</button>
+    </div>
+    <div class="grilla-marco" id="grilla-marco"><table class="grilla">
+      <thead>
+        <tr class="g"><th class="fijo" rowspan="1"></th><th class="fijo2"></th><th></th>${grupos.map((g) => `<th colspan="${g.n}">${g.g}</th>`).join('')}<th></th></tr>
+        <tr class="c"><th class="fijo"><input type="checkbox" data-selec-todos ${nSel && nSel === a.estudiantes.length ? 'checked' : ''} title="Seleccionar todos"></th>
+          <th class="fijo2" style="text-align:left;padding-left:8px">Estudiante</th><th title="Hombre / Mujer">Sexo</th>
+          ${cols.map((c) => `<th ${c.tip ? `data-tip="${esc(c.tip)}"` : `title="${esc(c.titulo)}"`}><span class="colhead">${esc(c.t)}${c.tip ? ICONO_INFO : ''}${c.tipo === 'cantidad' ? '' : `<button data-colmenu="${c.k}" title="Poner a todos">▾</button>`}</span></th>`).join('')}
+          <th></th></tr>
+      </thead>
+      <tbody>${filas}</tbody>
+    </table></div>
+  </div>`;
+
+  const marco = $('#grilla-marco');
+  if (S._scroll) { marco.scrollTop = S._scroll.t; marco.scrollLeft = S._scroll.l; S._scroll = null; }
+
+  cont.onchange = (e) => {
+    const tr = e.target.closest('tr[data-id]');
+    if (e.target.matches('[data-selec-todos]')) {
+      if (e.target.checked) a.estudiantes.forEach((x) => S.sel.add(x.id)); else S.sel.clear();
+      return repintarLlenar();
+    }
+    if (!tr) return;
+    const est = a.estudiantes.find((x) => x.id === tr.dataset.id);
+    if (e.target.matches('[data-selec]')) {
+      if (e.target.checked) S.sel.add(est.id); else S.sel.delete(est.id);
+      return repintarLlenar();
+    }
+    const k = e.target.dataset.k;
+    if (k) {
+      asignar(est, k, e.target.value);
+      const col = cols.find((c) => c.k === k);
+      e.target.className = `cel ${col.tipo === 'logro' ? 'logro' : col.tipo === 'numero' ? '' : 'ancho'} ${claseValor(col, e.target.value)}`;
+      guardar();
+    }
+  };
+  cont.oninput = (e) => {
+    const cant = e.target.dataset.cant;
+    if (cant) {
+      const v = e.target.value.replace(/\D/g, '').slice(0, 3);
+      e.target.value = v;
+      const est = a.estudiantes.find((x) => x.id === e.target.closest('tr').dataset.id);
+      est[cant] = v;
+      guardar();
+      return;
+    }
+    if (e.target.matches('[data-buscar]')) {
+      S.buscar = e.target.value;
+      clearTimeout(S._tb);
+      S._tb = setTimeout(() => { repintarLlenar(); const b = $('[data-buscar]'); b.focus(); b.setSelectionRange(b.value.length, b.value.length); }, 200);
+    }
+  };
+  cont.onclick = async (e) => {
+    const perfil = e.target.closest('[data-perfil]');
+    if (perfil) return aplicarPerfil(perfil.dataset.perfil);
+    if (e.target.closest('[data-sig]')) return irPaso(4);
+    if (e.target.closest('[data-limpiar-sel]')) { S.sel.clear(); return repintarLlenar(); }
+    const cm = e.target.closest('[data-colmenu]');
+    if (cm) return menuColumna(cm, cols.find((c) => c.k === cm.dataset.colmenu));
+    const tr = e.target.closest('tr[data-id]');
+    if (!tr) return;
+    const est = a.estudiantes.find((x) => x.id === tr.dataset.id);
+    const vv = e.target.closest('[data-vive]');
+    if (vv) {
+      est.viveCon[vv.dataset.vive] = !est.viveCon[vv.dataset.vive];
+      vv.classList.toggle('on', est.viveCon[vv.dataset.vive]);
+      return guardar();
+    }
+    const sx = e.target.closest('[data-sexo]');
+    if (sx) {
+      est.sexo = est.sexo === 'M' ? 'F' : 'M';
+      sx.className = `sexo-btn ${est.sexo}`;
+      sx.textContent = SEXO_LETRA(est.sexo);
+      return guardar();
+    }
+    const tg = e.target.closest('[data-tags]');
+    if (tg) return menuTags(tg, est, cols.find((c) => c.k === tg.dataset.tags));
+    if (e.target.closest('[data-ver]')) { S.actual = est.id; return irPaso(4); }
+  };
+}
+
+function repintarLlenar() {
+  const m = $('#grilla-marco');
+  if (m) S._scroll = { t: m.scrollTop, l: m.scrollLeft };
+  pasoLlenar($('#contenido'));
+}
+
+async function aplicarPerfil(v) {
+  const a = S.aula;
+  const p = C.PERFILES[v];
+  const conDatos = a.estudiantes.some((e) => Object.keys(e.logros).length || e.asistencia);
+  const objetivo = S.sel.size ? a.estudiantes.filter((e) => S.sel.has(e.id)) : a.estudiantes;
+  const ok = await confirmar(
+    `¿Llenar ${S.sel.size ? `${objetivo.length} fichas seleccionadas` : `las ${objetivo.length} fichas`} con “${C.LOGRO_LABEL[v]}”?`,
+    `Se pondrá ${v} en todas las áreas, la nota de conducta, la asistencia, los datos de la familia y la relación con sus compañeros. ${conDatos ? 'Lo que ya marcaste en esas fichas se reemplazará. ' : ''}Las cualidades, necesidades y textos que editaste a mano se conservan.`,
+    'Sí, llenar');
+  if (!ok) return;
+  for (const e of objetivo) {
+    for (const id of G.areasDeAula(a)) e.logros[id] = p.logro;
+    e.conducta = p.conducta[a.conductaEscala];
+    Object.assign(e, { asistencia: p.asistencia, puntualidad: p.puntualidad, justifica: p.justifica, participa: p.participa, comunicacion: p.comunicacion, situacion: p.situacion, apoyo: p.apoyo, relacion: p.relacion });
+    if (!e.viveCon.madre && !e.viveCon.padre && !e.viveCon.otro) e.viveCon = { madre: true, padre: true, otro: false };
+    if (!e.barreras.length) e.barreras = [v === 'C' ? 'ritmo' : 'ninguna'];
+  }
+  guardar();
+  repintarLlenar();
+  toast(`Listo: ${objetivo.length} fichas llenadas. Ahora cambia solo a los estudiantes que son distintos.`);
+}
+
+// ---------------------------------------------------------------- menús flotantes
+function abrirPop(ancla, html) {
+  cerrarPop();
+  const pop = $('#pop');
+  pop.innerHTML = `<div class="popover">${html}</div>`;
+  const el = pop.firstElementChild;
+  const r = ancla.getBoundingClientRect();
+  const w = el.offsetWidth; const h = el.offsetHeight;
+  let x = Math.min(r.left, window.innerWidth - w - 10);
+  let y = r.bottom + 6;
+  if (y + h > window.innerHeight - 10) y = Math.max(10, r.top - h - 6);
+  el.style.left = Math.max(10, x) + 'px';
+  el.style.top = y + 'px';
+  setTimeout(() => document.addEventListener('mousedown', fueraPop), 0);
+  return el;
+}
+function fueraPop(e) { if (!e.target.closest('#pop')) cerrarPop(); }
+function cerrarPop() {
+  const pop = $('#pop');
+  if (pop) pop.innerHTML = '';
+  document.removeEventListener('mousedown', fueraPop);
+}
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if ($('#pop')?.innerHTML) return cerrarPop();
+    const f = $('#capa-modal .fondo:last-child');
+    if (f && f._cerrar && !f.dataset.fijo) f._cerrar();
+  }
+});
+
+function objetivoMasivo(alcance) {
+  return alcance === 'sel' ? S.aula.estudiantes.filter((e) => S.sel.has(e.id)) : S.aula.estudiantes;
+}
+
+function menuColumna(ancla, col) {
+  const nSel = S.sel.size;
+  let alcance = nSel ? 'sel' : 'todos';
+  const alc = () => `<div class="alcance seg">${nSel ? `<button class="${alcance === 'sel' ? 'on' : ''}" data-alc="sel">Seleccionados (${nSel})</button>` : ''}<button class="${alcance === 'todos' ? 'on' : ''}" data-alc="todos">Todos (${S.aula.estudiantes.length})</button></div>`;
+  let cuerpo;
+  if (col.tipo === 'vive') {
+    cuerpo = `<div class="op-lista">
+      <button data-vv="mp">Madre y padre</button><button data-vv="m">Solo madre</button><button data-vv="p">Solo padre</button><button data-vv="o">Otro familiar o cuidador</button><button data-vv="">Vaciar</button></div>`;
+  } else if (col.tipo === 'tags') {
+    cuerpo = `<div class="op-lista">${col.lista.map((t) => `<button data-add="${t.id}">+ ${esc(t.l)}</button>`).join('')}</div><div class="sep"></div>
+      <div class="op-lista"><button data-add="__vaciar">Quitar todas</button></div>`;
+  } else {
+    cuerpo = `<div class="op-lista">${opcionesDe(col).map((o) => `<button data-pon="${o.v}">${col.tipo === 'logro'
+      ? `<span class="le ${o.v}" style="min-width:34px;text-align:center;border-radius:6px;padding:2px 4px;font-weight:700">${esc(o.l)}</span>${esc(o.d)}`
+      : `<b>${esc(o.d)}</b>`}</button>`).join('')}
+      <button data-pon="">— Vaciar</button></div>`;
+  }
+  const el = abrirPop(ancla, `<h4>${esc(col.titulo)}</h4>${alc()}${cuerpo}`);
+  el.onclick = (e) => {
+    const al = e.target.closest('[data-alc]');
+    if (al) { alcance = al.dataset.alc; $$('[data-alc]', el).forEach((b) => b.classList.toggle('on', b === al)); return; }
+    const objetivo = objetivoMasivo(alcance);
+    const pon = e.target.closest('[data-pon]');
+    const vv = e.target.closest('[data-vv]');
+    const add = e.target.closest('[data-add]');
+    if (pon) objetivo.forEach((x) => asignar(x, col.k, pon.dataset.pon));
+    else if (vv) {
+      const v = vv.dataset.vv;
+      objetivo.forEach((x) => { x.viveCon = { madre: v.includes('m'), padre: v.includes('p'), otro: v === 'o' }; });
+    } else if (add) {
+      const id = add.dataset.add;
+      objetivo.forEach((x) => {
+        if (id === '__vaciar') x[col.k] = [];
+        else if (!x[col.k].includes(id)) {
+          if (col.k === 'barreras') x[col.k] = id === 'ninguna' ? ['ninguna'] : x[col.k].filter((b) => b !== 'ninguna').concat(id);
+          else x[col.k].push(id);
+        }
+      });
+    } else return;
+    cerrarPop();
+    guardar();
+    repintarLlenar();
+    toast(`Aplicado a ${objetivo.length} estudiante${objetivo.length === 1 ? '' : 's'}.`);
+  };
+}
+
+function menuTags(ancla, est, col) {
+  const pintar = () => `<h4>${esc(col.titulo)} · ${esc(est.nombres || G.nombreLista(est))}</h4><div class="op-lista">${col.lista.map((t) => `<label><input type="checkbox" data-t="${t.id}" ${est[col.k].includes(t.id) ? 'checked' : ''}>${esc(t.l)}</label>`).join('')}</div>`;
+  const el = abrirPop(ancla, pintar());
+  el.onchange = (e) => {
+    const id = e.target.dataset.t;
+    if (!id) return;
+    let l = est[col.k].filter((x) => x !== id);
+    if (e.target.checked) {
+      if (col.k === 'barreras') l = id === 'ninguna' ? ['ninguna'] : l.filter((x) => x !== 'ninguna').concat(id);
+      else l.push(id);
+    }
+    est[col.k] = l;
+    if (col.k === 'barreras') $$('input[data-t]', el).forEach((i) => { i.checked = l.includes(i.dataset.t); });
+    guardar();
+    const td = ancla.closest('td');
+    td.innerHTML = celdaHTML(est, col);
+  };
+}
+
+// =====================================================================
+// Paso 4: revisar y descargar
+// =====================================================================
+function pasoRevisar(cont) {
+  const a = S.aula;
+  if (!S.actual || !a.estudiantes.some((e) => e.id === S.actual)) S.actual = a.estudiantes[0]?.id;
+  const conFalta = a.estudiantes.filter((e) => G.pendientes(e, a).length).length;
+  cont.innerHTML = `<div class="pagina ancha">
+    <section class="tarjeta descargas">
+      <h2>Descargar todo el aula<br><span class="muted small" style="font-weight:400">${a.estudiantes.length} fichas${conFalta ? ` · ${conFalta} con datos por completar` : ''}</span></h2>
+      <button class="btn" data-exp="pdf-uno"><span class="ext pdf">PDF</span><span>Un solo PDF<small>Todas las fichas juntas</small></span></button>
+      <button class="btn" data-exp="docx-uno"><span class="ext doc">W</span><span>Un solo Word<small>Todas las fichas juntas</small></span></button>
+      <button class="btn" data-exp="pdf-varios"><span class="ext pdf">PDF</span><span>Un PDF por estudiante<small>En una carpeta</small></span></button>
+      <button class="btn" data-exp="docx-varios"><span class="ext doc">W</span><span>Un Word por estudiante<small>En una carpeta</small></span></button>
+    </section>
+    <div class="revisar">
+      <aside class="tarjeta lista-rev" id="lista-rev">${listaRevHTML()}</aside>
+      <section class="tarjeta visor">
+        <div class="visor-barra">
+          <button class="btn icono chico" data-mov="-1" title="Anterior">${I.izq}</button>
+          <button class="btn icono chico" data-mov="1" title="Siguiente">${I.der}</button>
+          <span class="nombre" id="visor-nombre"></span>
+          <button class="btn chico" data-zoom="-1" title="Alejar">−</button><button class="btn chico" data-zoom="1" title="Acercar">+</button>
+          <button class="btn chico" data-exp="docx-actual"><span class="ext doc">W</span>Esta ficha</button>
+          <button class="btn chico" data-exp="pdf-actual"><span class="ext pdf">PDF</span>Esta ficha</button>
+        </div>
+        <div class="ayuda-edicion">${I.lapiz.replace('<svg', '<svg style="width:16px;height:16px"')}<span>Haz clic en cualquier texto de la ficha para cambiarlo. También puedes marcar las casillas, las <b>X</b> y las notas con un clic.</span></div>
+        <div class="papel-marco" id="papel-marco"><div class="papel" id="papel"></div></div>
+      </section>
+    </div>
+  </div>`;
+  pintarFicha();
+  conectarEdicion($('#papel'));
+
+  cont.onclick = async (e) => {
+    const ex = e.target.closest('[data-exp]');
+    if (ex) return exportar(ex.dataset.exp);
+    const mv = e.target.closest('[data-mov]');
+    if (mv) {
+      const i = a.estudiantes.findIndex((x) => x.id === S.actual);
+      const n = a.estudiantes[i + Number(mv.dataset.mov)];
+      if (n) { S.actual = n.id; pintarFicha(); actualizarListaRev(); }
+      return;
+    }
+    const z = e.target.closest('[data-zoom]');
+    if (z) { S.zoom = Math.min(1.6, Math.max(0.5, S.zoom + Number(z.dataset.zoom) * 0.1)); $('#papel').style.setProperty('--zoom', S.zoom); return; }
+    const li = e.target.closest('[data-est]');
+    if (li) { S.actual = li.dataset.est; pintarFicha(); actualizarListaRev(); }
+  };
+}
+
+function listaRevHTML() {
+  const a = S.aula;
+  return a.estudiantes.map((e, i) => {
+    const f = G.pendientes(e, a);
+    return `<button data-est="${e.id}" class="${e.id === S.actual ? 'on' : ''}" title="${f.length ? 'Falta: ' + esc(f.join(', ')) : 'Ficha completa'}">
+      <span class="n">${i + 1}</span><span class="nm">${esc(G.nombreLista(e))}</span><span class="estado ${f.length ? 'falta' : ''}"></span></button>`;
+  }).join('');
+}
+function actualizarListaRev() {
+  const l = $('#lista-rev');
+  if (!l) return;
+  const st = l.scrollTop;
+  l.innerHTML = listaRevHTML();
+  l.scrollTop = st;
+  $('#lista-rev .on')?.scrollIntoView({ block: 'nearest' });
+}
+
+function estActual() { return S.aula.estudiantes.find((e) => e.id === S.actual); }
+
+function pintarFicha() {
+  const est = estActual();
+  const papel = $('#papel');
+  if (!est || !papel) return;
+  const marco = $('#papel-marco');
+  const st = marco.scrollTop;
+  const f = G.resolverFicha(est, S.aula);
+  papel.innerHTML = `<style>${FICHA_CSS}</style>${fichaHTML(f, { editable: true })}`;
+  papel.style.setProperty('--zoom', S.zoom);
+  $$('.ed', papel).forEach((el) => {
+    const c = el.dataset.campo;
+    if (est.manual && typeof est.manual[c] === 'string') el.classList.add('manual');
+  });
+  const i = S.aula.estudiantes.indexOf(est);
+  const falta = G.pendientes(est, S.aula);
+  $('#visor-nombre').innerHTML = `${i + 1}. ${esc(G.nombreLista(est))}${falta.length ? ` <span class="small" style="color:var(--warn);font-weight:600">· Falta: ${esc(falta.join(', '))}</span>` : ''}`;
+  marco.scrollTop = st;
+}
+
+function conectarEdicion(papel) {
+  const marco = $('#papel-marco');
+  let barra = null;
+  const quitarBarra = () => { barra?.remove(); barra = null; };
+
+  papel.addEventListener('input', (e) => {
+    const el = e.target.closest('.ed');
+    const est = estActual();
+    if (!el || !est) return;
+    const c = el.dataset.campo;
+    const v = el.innerText.replace(/\u00a0/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+    if (c.startsWith('obs_')) est.obs[c.slice(4)] = v;
+    else { est.manual[c] = v; el.classList.add('manual'); }
+    guardar();
+  });
+  papel.addEventListener('paste', (e) => {
+    if (!e.target.closest('.ed')) return;
+    e.preventDefault();
+    const t = (e.clipboardData || window.clipboardData).getData('text/plain');
+    document.execCommand('insertText', false, t);
+  });
+  papel.addEventListener('focusin', (e) => {
+    const el = e.target.closest('.ed');
+    const est = estActual();
+    quitarBarra();
+    if (!el || !est) return;
+    const c = el.dataset.campo;
+    if (c.startsWith('obs_') || c === 'otras') return;
+    const sinVariantes = ['edad', 'hermanos', 'contacto'].includes(c);
+    if (sinVariantes && est.manual[c] === undefined) return;
+    barra = document.createElement('div');
+    barra.className = 'mini-barra';
+    barra.innerHTML = `${sinVariantes ? '' : `<button class="btn chico" data-otra title="Escribir de otra forma">${I.otra}Otra redacción</button>`}${
+      est.manual[c] !== undefined ? `<button class="btn chico" data-auto title="Volver al texto automático">${I.deshacer}Texto automático</button>` : ''}`;
+    marco.appendChild(barra);
+    const r = el.getBoundingClientRect();
+    const rm = marco.getBoundingClientRect();
+    let top = r.top - rm.top + marco.scrollTop - barra.offsetHeight - 6;
+    if (r.top - rm.top < barra.offsetHeight + 8) top = r.bottom - rm.top + marco.scrollTop + 6;
+    barra.style.top = `${top}px`;
+    barra.style.left = `${Math.max(6, r.left - rm.left + marco.scrollLeft)}px`;
+    barra.addEventListener('mousedown', (ev) => ev.preventDefault());
+    barra.addEventListener('click', (ev) => {
+      const est2 = estActual();
+      if (ev.target.closest('[data-otra]')) { est2.var[c] = (est2.var[c] || 0) + 1; delete est2.manual[c]; }
+      else if (ev.target.closest('[data-auto]')) delete est2.manual[c];
+      else return;
+      guardar(); quitarBarra(); pintarFicha();
+    });
+  });
+  papel.addEventListener('focusout', (e) => {
+    setTimeout(() => { if (!papel.contains(document.activeElement) || !document.activeElement.closest('.ed')) quitarBarra(); }, 150);
+    if (e.target.matches('[data-conducta]')) {
+      const est = estActual();
+      const v = e.target.value.trim().toUpperCase();
+      if (est && v !== String(est.conducta ?? '')) { est.conducta = v; guardar(); pintarFicha(); actualizarListaRev(); }
+    }
+  });
+  papel.addEventListener('keydown', (e) => {
+    if (e.target.matches('[data-conducta]') && e.key === 'Enter') e.target.blur();
+  });
+  papel.addEventListener('click', (e) => {
+    const est = estActual();
+    if (!est) return;
+    const set = e.target.closest('[data-set]');
+    if (set) {
+      const [item, v] = set.dataset.set.split(':');
+      if (item === 'viveCon') est.viveCon[v] = !est.viveCon[v];
+      else est[item] = est[item] === v ? '' : v;
+      guardar(); pintarFicha(); actualizarListaRev();
+      return;
+    }
+    const lg = e.target.closest('[data-logro]');
+    if (lg) {
+      const orden = ['AD', 'A', 'B', 'C', ''];
+      const id = lg.dataset.logro;
+      const act = est.logros[id] || '';
+      const sig = orden[(orden.indexOf(act) + 1) % orden.length];
+      asignar(est, 'logro:' + id, sig);
+      guardar(); pintarFicha(); actualizarListaRev();
+    }
+  });
+}
+
+// ---------------------------------------------------------------- Exportar
+function nombreBase() {
+  const a = S.aula;
+  const n = C.NIVELES[a.nivel];
+  const g = a.nivel === 'inicial' ? `${a.grado} años` : `${a.grado} grado`;
+  return `Fichas de trayectoria ${a.anio} - ${n.nombre} ${g}${a.seccion ? ' ' + a.seccion : ''}`;
+}
+function fichasPara(lista) {
+  const a = S.aula;
+  return lista.map((e) => {
+    const i = a.estudiantes.indexOf(e);
+    return { ...G.resolverFicha(e, a), archivo: `${String(i + 1).padStart(2, '0')} - ${G.nombreLista(e).replace(/,/g, '')}` };
+  });
+}
+
+async function exportar(modo) {
+  const a = S.aula;
+  await guardarYa();
+  const actual = modo.endsWith('-actual');
+  const lista = actual ? [estActual()] : a.estudiantes;
+  if (!lista.length || !lista[0]) return;
+  const incompletas = lista.filter((e) => G.pendientes(e, a).length).length;
+  if (incompletas && !actual) {
+    const ok = await confirmar('Hay fichas con datos por completar',
+      `${incompletas} de ${lista.length} fichas tienen campos sin marcar (los verás con un punto naranja en la lista). Esos campos saldrán en blanco para llenarlos a mano. ¿Descargar de todas formas?`,
+      'Descargar igual');
+    if (!ok) return;
+  }
+  const fichas = fichasPara(lista);
+  const nombre = actual ? fichas[0].archivo : nombreBase();
+  const varios = modo.endsWith('-varios');
+  const espera = modalEspera(varios ? 'Preparando las fichas…' : 'Preparando el archivo…', varios);
+  let r;
+  try {
+    if (modo.startsWith('pdf')) {
+      r = varios
+        ? await api.exportar.pdfVarios({ items: fichas.map((f) => ({ html: documentoPDF([f]), nombre: f.archivo })), carpeta: nombreBase() })
+        : await api.exportar.pdf({ html: documentoPDF(fichas), nombre });
+    } else {
+      r = varios
+        ? await api.exportar.docxVarios({ fichas, carpeta: nombreBase() })
+        : await api.exportar.docx({ fichas, nombre });
+    }
+  } catch (e) {
+    espera.cerrar();
+    return toast('No se pudo guardar: ' + (e.message || e), { error: true });
+  }
+  espera.cerrar();
+  if (!r || r.cancelado) return;
+  const txt = r.carpeta ? `Se guardaron ${r.total} fichas en la carpeta.` : 'Archivo guardado.';
+  if (!actual) setTimeout(() => { if (S.qr && !S.cafeMostrado) { S.cafeMostrado = true; abrirCafe(true); } }, 1400);
+  toast(txt, {
+    acciones: [
+      [r.carpeta ? 'Abrir carpeta' : 'Abrir', () => api.shell.abrir(r.ruta)],
+      ...(r.carpeta ? [] : [['Ver en carpeta', () => api.shell.mostrar(r.ruta)]]),
+    ],
+    duracion: 9000,
+  });
+}
+
+// =====================================================================
+// Ajustes y Acerca de
+// =====================================================================
+function abrirAjustes() {
+  const aj = S.ajustes;
+  const m = modal(`
+    <div class="modal-cab"><h2>Ajustes</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo form">
+      <div class="campo"><span class="lbl">Tema</span><div class="seg" data-aj="tema">
+        ${[['sistema', 'Como Windows'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([v, l]) => `<button class="${aj.tema === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div></div>
+      <div class="campo"><span class="lbl">Tamaño de las letras</span><div class="seg" data-aj="texto">
+        ${[['normal', 'Normal'], ['grande', 'Grande'], ['muy-grande', 'Muy grande']].map(([v, l]) => `<button class="${aj.texto === v ? 'on' : ''}" data-v="${v}">${l}</button>`).join('')}</div></div>
+      <div class="campo"><label class="switch"><input type="checkbox" data-aj-up ${aj.autoUpdate !== false ? 'checked' : ''}>Buscar actualizaciones al abrir el programa</label>
+        <div class="ayuda">Es lo único para lo que el programa usa internet.</div></div>
+      <div class="campo"><span class="lbl">Dónde se guardan tus aulas</span>
+        <div style="display:flex;gap:8px;align-items:center"><code class="input" style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(S.info.carpetaDatos)}</code>
+        <button class="btn" data-abrir-datos>${I.carpeta}Abrir</button></div></div>
+    </div>
+    <div class="modal-pie"><button class="btn pri" data-cerrar>Listo</button></div>`);
+  m.el.onclick = async (e) => {
+    const b = e.target.closest('[data-aj] button');
+    if (b) {
+      S.ajustes = await api.ajustes.guardar({ [b.parentElement.dataset.aj]: b.dataset.v });
+      $$('button', b.parentElement).forEach((x) => x.classList.toggle('on', x === b));
+      aplicarAjustes();
+    }
+    if (e.target.closest('[data-abrir-datos]')) api.shell.abrir(S.info.carpetaDatos);
+  };
+  m.el.onchange = async (e) => {
+    if (e.target.matches('[data-aj-up]')) S.ajustes = await api.ajustes.guardar({ autoUpdate: e.target.checked });
+  };
+}
+
+function abrirAcerca() {
+  const m = modal(`
+    <div class="modal-cab"><span style="flex:1"></span><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo acerca">
+      ${LOGO}
+      <h2>MK Docente Studio</h2>
+      <div class="muted">Versión ${esc(S.info.version || '—')}</div>
+      <p style="max-width:420px;margin:12px auto 0">Herramientas para facilitar el trabajo del docente. Incluye la <b>Ficha de Trayectoria Educativa del Estudiante</b> (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU).</p>
+      <div class="aviso info" style="text-align:left;margin:14px auto 0;max-width:440px">${I.escudo}<div>Los datos de tus estudiantes se guardan solo en esta computadora. El programa únicamente se conecta a internet para buscar actualizaciones.</div></div>
+      <div class="creditos">
+        <b>Muchik Media | Apps</b>
+        <span class="muted">Trujillo – Perú</span>
+        <a data-web="https://www.muchikmedia.com">www.muchikmedia.com</a>
+        <a data-web="mailto:muchikmedia@gmail.com">muchikmedia@gmail.com</a>
+        <a data-web="https://wa.me/51916283868">WhatsApp 916 283 868</a>
+      </div>
+      <div style="margin-top:16px;display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <button class="btn sec" data-buscar-up>${I.nube}Buscar actualizaciones</button>
+        <button class="btn" data-acc="compartir">${I.compartir}Compartir</button>
+        ${S.qr ? '<button class="btn cafe" data-acc="colabora">☕ Colabora</button>' : ''}
+      </div>
+      <div class="muted small" id="estado-up" style="margin-top:8px"></div>
+    </div>`);
+  m.el.onclick = async (e) => {
+    const w = e.target.closest('[data-web]');
+    if (w) return api.shell.web(w.dataset.web);
+    if (e.target.closest('[data-buscar-up]')) {
+      const st = $('#estado-up');
+      st.textContent = 'Buscando…';
+      const r = await api.actualizar.buscar();
+      if (!r.ok) st.textContent = r.mensaje;
+      else if (r.version && r.version !== r.actual) st.textContent = `Hay una nueva versión: ${r.version}. Mira el aviso en la parte superior.`;
+      else st.textContent = 'Ya tienes la versión más reciente.';
+    }
+  };
+}
+
+// ---------------------------------------------------------------- actualizaciones
+function alEventoUpdate(ev) {
+  if (ev.tipo === 'disponible') S.update = { estado: 'disponible', version: ev.version };
+  else if (ev.tipo === 'progreso' && S.update) S.update = { ...S.update, estado: 'descargando', porcentaje: ev.porcentaje };
+  else if (ev.tipo === 'descargada') S.update = { estado: 'lista', version: ev.version };
+  else if (ev.tipo === 'error' && S.update?.estado === 'descargando') { S.update = { ...S.update, estado: 'disponible' }; toast('No se pudo descargar la actualización. Inténtalo más tarde.', { error: true }); }
+  pintarBanner();
+}
+function pintarBanner() {
+  const b = $('#banner');
+  if (!b) return;
+  const u = S.update;
+  if (!u) { b.innerHTML = ''; return; }
+  if (u.estado === 'disponible') b.innerHTML = `<div class="banner">${I.nube.replace('<svg', '<svg style="width:18px;height:18px;color:var(--primary)"')}<span>Hay una nueva versión de MK Docente Studio: <b>${esc(u.version)}</b>. Tus aulas no se pierden al actualizar.</span><button class="btn pri chico" data-up-desc>Descargar e instalar</button><button class="btn fantasma chico" data-up-luego>Más tarde</button></div>`;
+  if (u.estado === 'descargando') b.innerHTML = `<div class="banner"><span>Descargando la versión <b>${esc(u.version)}</b>… ${u.porcentaje || 0}%</span></div>`;
+  if (u.estado === 'lista') b.innerHTML = `<div class="banner">${I.check.replace('<svg', '<svg style="width:18px;height:18px;color:var(--accent)"')}<span>La versión <b>${esc(u.version)}</b> está lista. Se instalará al cerrar el programa, o ahora mismo:</span><button class="btn pri chico" data-up-inst>Reiniciar y actualizar</button></div>`;
+  b.onclick = async (e) => {
+    if (e.target.closest('[data-up-desc]')) { S.update.estado = 'descargando'; pintarBanner(); await api.actualizar.descargar(); }
+    if (e.target.closest('[data-up-luego]')) { S.update = null; pintarBanner(); }
+    if (e.target.closest('[data-up-inst]')) { await guardarYa(); api.actualizar.instalar(); }
+  };
+}
+
+// =====================================================================
+// Modales y avisos
+// =====================================================================
+function modal(html, { clase = '', fijo = false } = {}) {
+  const capa = $('#capa-modal');
+  const fondo = document.createElement('div');
+  fondo.className = 'fondo';
+  if (fijo) fondo.dataset.fijo = '1';
+  fondo.innerHTML = `<div class="modal ${clase}" role="dialog" aria-modal="true">${html}</div>`;
+  capa.appendChild(fondo);
+  const el = fondo.firstElementChild;
+  const cerrar = () => { fondo.remove(); };
+  fondo._cerrar = cerrar;
+  fondo.addEventListener('mousedown', (e) => { if (e.target === fondo && !fijo) cerrar(); });
+  fondo.addEventListener('click', (e) => { if (e.target.closest('[data-cerrar]')) cerrar(); });
+  return { el, cerrar };
+}
+
+function confirmar(titulo, texto, si = 'Aceptar', peligro = false) {
+  return new Promise((res) => {
+    const m = modal(`
+      <div class="modal-cab"><h2>${esc(titulo)}</h2></div>
+      <div class="modal-cuerpo"><p style="margin:0" class="muted">${esc(texto)}</p></div>
+      <div class="modal-pie"><button class="btn" data-no>Cancelar</button><button class="btn ${peligro ? 'peligro' : 'pri'}" data-si>${esc(si)}</button></div>`);
+    const fin = (v) => { m.cerrar(); res(v); };
+    m.el.onclick = (e) => {
+      if (e.target.closest('[data-si]')) fin(true);
+      if (e.target.closest('[data-no]')) fin(false);
+    };
+    m.el.parentElement._cerrar = () => fin(false);
+    setTimeout(() => $('[data-si]', m.el)?.focus(), 20);
+  });
+}
+
+function modalEspera(texto, conBarra = false) {
+  const m = modal(`<div class="modal-cuerpo" style="padding:26px 24px;text-align:center"><b>${esc(texto)}</b>
+    ${conBarra ? '<div class="barra-progreso" id="prog-exp"><div></div></div><div class="muted small" id="prog-exp-txt" style="margin-top:6px"></div>' : '<p class="muted small" style="margin:8px 0 0">Un momento, por favor.</p>'}</div>`, { fijo: true });
+  return m;
+}
+
+function toast(texto, { error = false, acciones = [], duracion = 4500 } = {}) {
+  const t = document.createElement('div');
+  t.className = 'toast' + (error ? ' error' : '');
+  t.innerHTML = `<span style="flex:1">${esc(texto)}</span>`;
+  for (const [l, fn] of acciones) {
+    const b = document.createElement('button');
+    b.className = 'btn chico';
+    b.textContent = l;
+    b.onclick = () => { fn(); t.remove(); };
+    t.appendChild(b);
+  }
+  $('#toasts').appendChild(t);
+  setTimeout(() => t.remove(), duracion);
+}
+
+// =====================================================================
+// Compartir con colegas
+// =====================================================================
+function abrirCompartir() {
+  const m = modal(`
+    <div class="modal-cab"><h2>Comparte MK Docente Studio con tus colegas</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo">
+      <p class="muted" style="margin-top:0">Ayuda a otros docentes a ahorrar tiempo. Puedes cambiar el mensaje antes de enviarlo.</p>
+      <textarea class="input" id="msg-compartir" style="min-height:120px">${esc(MENSAJE_COMPARTIR + ' ' + ENLACE_DESCARGA)}</textarea>
+      <div class="redes">
+        <button class="red wa" data-red="whatsapp">${I.whatsapp}WhatsApp</button>
+        <button class="red fb" data-red="facebook">${I.facebook}Facebook</button>
+        <button class="red tg" data-red="telegram">${I.telegram}Telegram</button>
+        <button class="red mail" data-red="correo">${I.correo}Correo</button>
+      </div>
+    </div>
+    <div class="modal-pie"><span class="izq small">Se abrirá tu navegador o la aplicación elegida.</span>
+      <button class="btn pri" data-copiar>${I.copiar}Copiar mensaje y enlace</button></div>`, { clase: 'medio' });
+  m.el.onclick = async (e) => {
+    const texto = $('#msg-compartir', m.el).value.trim();
+    const enc = encodeURIComponent;
+    const red = e.target.closest('[data-red]')?.dataset.red;
+    if (red) {
+      const url = {
+        whatsapp: `https://wa.me/?text=${enc(texto)}`,
+        facebook: `https://www.facebook.com/sharer/sharer.php?u=${enc(ENLACE_DESCARGA)}`,
+        telegram: `https://t.me/share/url?url=${enc(ENLACE_DESCARGA)}&text=${enc(texto.replace(ENLACE_DESCARGA, '').trim())}`,
+        correo: `mailto:?subject=${enc('Programa gratuito para las Fichas de Trayectoria (Anexo 3)')}&body=${enc(texto)}`,
+      }[red];
+      if (red === 'facebook') {
+        await api.portapapeles(texto);
+        toast('Se abrirá Facebook. El mensaje ya está copiado: pégalo en tu publicación con Ctrl + V.', { duracion: 7000 });
+      }
+      api.shell.web(url);
+      return;
+    }
+    if (e.target.closest('[data-copiar]')) {
+      await api.portapapeles(texto);
+      toast('Mensaje copiado. Pégalo donde quieras con Ctrl + V.');
+    }
+  };
+}
+
+// =====================================================================
+// Colabora (invítame un café)
+// =====================================================================
+function comprobarQR() {
+  const img = new Image();
+  img.onload = () => {
+    S.qr = true;
+    const pie = $('.pie');
+    if (pie && !$('.pie [data-acc="colabora"]')) pie.insertAdjacentHTML('beforeend', '<button class="btn chico cafe" data-acc="colabora">☕ Colabora</button>');
+  };
+  img.onerror = () => { S.qr = false; };
+  img.src = 'img/yape-qr.png';
+}
+function abrirCafe(despuesDeDescargar = false) {
+  const m = modal(`
+    <div class="modal-cab"><span style="flex:1"></span><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo cafe-modal">
+      <div class="taza">☕</div>
+      <h2>${despuesDeDescargar ? '¿Te ahorró tiempo? Invítame un café' : 'Invítame un café'}</h2>
+      <p>MK Docente Studio es gratuito. Si te fue útil, puedes dejar una colaboración voluntaria por Yape, del monto que quieras. Con tu aporte sigo mejorándolo y agregando más herramientas para docentes.</p>
+      <img class="qr" src="img/yape-qr.png" alt="Código QR de Yape">
+      <p class="muted small">Abre tu app Yape, elige «Escanear QR» y apunta a este código.</p>
+      <p class="muted small" style="margin-top:10px">¡Gracias por apoyar! · Muchik Media | Apps</p>
+    </div>
+    <div class="modal-pie"><span class="izq small">Otra forma de ayudar: compartirlo con tus colegas.</span>
+      <button class="btn" data-acc="compartir">${I.compartir}Compartir</button><button class="btn pri" data-cerrar>Cerrar</button></div>`, { clase: 'cafe-caja' });
+  m.el.addEventListener('click', (e) => { if (e.target.closest('[data-acc="compartir"]')) m.cerrar(); });
+}
+
+// =====================================================================
+// Cuadros de ayuda al pasar el mouse
+// =====================================================================
+let tipEl = null;
+function mostrarTip(ancla, texto) {
+  if (!texto) return;
+  if (!tipEl) { tipEl = document.createElement('div'); tipEl.className = 'tip'; document.body.appendChild(tipEl); }
+  tipEl.textContent = texto;
+  tipEl.style.display = 'block';
+  const r = ancla.getBoundingClientRect();
+  const w = tipEl.offsetWidth; const h = tipEl.offsetHeight;
+  let x = Math.min(Math.max(10, r.left + r.width / 2 - w / 2), window.innerWidth - w - 10);
+  let y = r.bottom + 8;
+  if (y + h > window.innerHeight - 10) y = r.top - h - 8;
+  tipEl.style.left = x + 'px';
+  tipEl.style.top = Math.max(10, y) + 'px';
+}
+function ocultarTip() { if (tipEl) tipEl.style.display = 'none'; }
+document.addEventListener('mouseover', (e) => {
+  const t = e.target.closest?.('[data-tip]');
+  if (t) mostrarTip(t, t.dataset.tip); else ocultarTip();
+});
+document.addEventListener('scroll', ocultarTip, true);
+
+// Para pruebas automáticas
+window.__mk = { S, irPaso, abrirAula, irInicio, aplicarPerfil, revisarImportacion, fichasPara, documentoPDF, G, Imp, guardarYa, abrirCompartir, abrirCafe, mostrarTip };
+
+iniciar();

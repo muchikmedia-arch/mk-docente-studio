@@ -1,0 +1,67 @@
+# MK Docente Studio
+
+Programa gratuito para Windows que llena de forma masiva la **Ficha de Trayectoria Educativa del Estudiante**
+(Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU), para Inicial, Primaria y Secundaria.
+
+## Descargar
+
+**[Descargar MK Docente Studio para Windows](https://github.com/muchikmedia-arch/mk-docente-studio/releases/latest/download/MK-Docente-Studio-Instalador.exe)** (unos 137 MB)
+
+1. Abre el archivo descargado.
+2. Como el instalador aún no tiene firma digital, Windows puede mostrar “Windows protegió su PC”:
+   pulsa **Más información** y luego **Ejecutar de todas formas**.
+3. Requiere Windows 10 u 11 de 64 bits.
+
+El programa avisa cuando hay una versión nueva y se actualiza solo. Tus aulas no se pierden al actualizar.
+
+## Qué hace
+
+- Carga la lista de estudiantes desde texto pegado, Excel, Word, la nómina del SIAGIE (Excel o PDF) o un PDF.
+- Una sola tabla para marcar a todo el aula, con **llenado rápido** (AD, A, B o C) y “poner a todos” por columna.
+- Redacta los textos de cada ficha (fortalezas, debilidades, logros por área, barreras, apoyos y recomendaciones),
+  con varias redacciones para que las fichas no salgan iguales.
+- Vista previa editable: cualquier texto se cambia con un clic.
+- Descarga en **PDF o Word**: todas las fichas en un archivo o una por estudiante en una carpeta.
+- Datos opcionales que pide la norma y no tienen espacio en el Anexo 3: nivel de comprensión lectora,
+  contacto de los padres y número de faltas y tardanzas.
+- Funciona **sin internet**. Los datos se guardan solo en la PC, en `Documentos\MK Docente Studio\Fichas de trayectoria`.
+  Solo se conecta a internet para buscar actualizaciones.
+
+Hecho por **Muchik Media | Apps** — Trujillo, Perú · www.muchikmedia.com · muchikmedia@gmail.com
+
+## Novedades
+
+**1.1.0**
+- Nota de conducta de 0 a 20 en todos los niveles (num. 6.1.3). Con nota menor a 11 la descripción es obligatoria
+  y se indica la matrícula condicional (num. 6.1.1 y 6.1.4).
+- Nuevos datos opcionales: comprensión lectora, contacto de los padres y número de faltas y tardanzas.
+- Revisión de “número de hermanos” y “lugar que ocupa”: avisa si el lugar es mayor que el número de hermanos.
+- Botón para compartir el programa con colegas (WhatsApp, Facebook, Telegram, correo o copiar el mensaje).
+
+**1.0.1**
+- Corrección: el programa quedaba abierto en segundo plano después de guardar un PDF.
+
+## Para desarrolladores
+
+Compilar en Windows con Node.js 22:
+
+```
+npm install
+npm start        (abre el programa para probar)
+npm run dist     (crea el instalador en la carpeta dist)
+```
+
+Las versiones se publican en **Releases** con tres archivos: `MK-Docente-Studio-Instalador.exe`,
+su `.blockmap` y `latest.yml` (este último lo usa el programa para saber si hay una versión nueva).
+
+| Archivo | Qué contiene |
+|---|---|
+| `src/renderer/js/curriculo.js` | Áreas por nivel y todo el banco de frases. |
+| `src/renderer/js/generator.js` | Cómo se arman los textos de cada ficha a partir de lo marcado. |
+| `src/renderer/js/importer.js` | Lectura de listas (detecta columnas, separa apellidos y nombres, sexo). |
+| `src/renderer/js/ficha-html.js` | Diseño de la ficha para la vista previa y el PDF. |
+| `src/main/docx-export.js` | Diseño de la ficha en Word. |
+| `src/main/importers.js` | Lectura de Excel, Word y PDF. |
+| `src/main/updater.js` | Actualizaciones desde GitHub Releases. |
+| `src/renderer/js/app.js` | Pantallas del programa. |
+| `src/renderer/img/yape-qr.png` | QR de Yape para la ventana “Colabora” (si no está, ese botón no aparece). |

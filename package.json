@@ -1,0 +1,89 @@
+{
+  "name": "mk-docente-studio",
+  "productName": "MK Docente Studio",
+  "version": "1.1.0",
+  "description": "Herramientas para docentes: Ficha de Trayectoria Educativa del Estudiante (Anexo 3, R.M. N.° 751-2026-MINEDU)",
+  "author": "Muchik Media | Apps <muchikmedia@gmail.com>",
+  "homepage": "https://www.muchikmedia.com",
+  "license": "UNLICENSED",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --x64 --publish never",
+    "publicar": "electron-builder --win --x64 --publish always"
+  },
+  "dependencies": {
+    "docx": "9.15.4",
+    "electron-updater": "6.8.12",
+    "mammoth": "1.13.0",
+    "pdfjs-dist": "6.5.438",
+    "xlsx": "0.18.5"
+  },
+  "devDependencies": {
+    "electron": "44.11.6",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "com.muchikmedia.docentestudio",
+    "productName": "MK Docente Studio",
+    "copyright": "© 2026 Muchik Media | Apps",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "!src/main/test-hook.js",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map",
+      "!**/*.d.ts",
+      "!**/*.d.mts",
+      "!**/*.d.cts",
+      "!node_modules/pdfjs-dist/{web,image_decoders,types,build}/**",
+      "!node_modules/pdfjs-dist/legacy/{web,image_decoders}/**",
+      "!node_modules/docx/dist/*.{umd,iife}.*",
+      "!node_modules/xlsx/dist/{xlsx.full.min.js,xlsx.core.min.js,xlsx.mini.min.js,xlsx.extendscript.js,xlsx.zahl.*,shim.min.js}"
+    ],
+    "asarUnpack": [
+      "node_modules/pdfjs-dist/legacy/build/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "artifactName": "MK-Docente-Studio-Instalador.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "MK Docente Studio",
+      "uninstallDisplayName": "MK Docente Studio",
+      "installerLanguages": [
+        "es_ES"
+      ],
+      "language": "1034",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "deleteAppDataOnUninstall": false
+    },
+    "compression": "maximum",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "muchikmedia-arch",
+        "repo": "mk-docente-studio",
+        "releaseType": "release"
+      }
+    ]
+  }
+}
