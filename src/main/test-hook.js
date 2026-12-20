@@ -108,6 +108,8 @@ async function ejecutar(win) {
   await js(`document.querySelector('#capa-modal').innerHTML = ''`);
   await js(`__mk.abrirCafe(true)`);
   await foto('09c-cafe');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''; document.querySelector('[data-acc="sugerencias"]').click()`);
+  await foto('09d-sugerencias');
   await js(`document.querySelector('#capa-modal').innerHTML = ''`);
   await js(`__mk.S.actual = __mk.S.aula.estudiantes[2].id; __mk.irPaso(4)`);
   await espera(500);

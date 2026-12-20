@@ -414,12 +414,21 @@ textarea.input { resize: vertical; min-height: 220px; font-family: inherit; }
 .red svg { width: 28px; height: 28px; }
 .red:hover { border-color: currentColor; }
 .red.wa { color: #128c4a; } .red.fb { color: #1d5fd6; } .red.tg { color: #1b8fcf; } .red.mail { color: #b3541e; }
-.modal.cafe-caja { width: min(440px, 100%); }
-.cafe-modal { text-align: center; padding-top: 0; }
-.cafe-modal .taza { font-size: 44px; line-height: 1; margin-bottom: 6px; }
-.cafe-modal h2 { font-size: 1.3em; margin-bottom: 8px; }
-.cafe-modal p { margin: 0 auto; max-width: 360px; }
-.cafe-modal .qr { width: 230px; height: 230px; object-fit: contain; margin: 14px auto 6px; display: block; border-radius: 12px; background: #fff; padding: 8px; border: 1px solid var(--line); }
+.modal.cafe-caja { width: min(720px, 100%); }
+.cafe-modal { display: grid; grid-template-columns: 250px 1fr; gap: 22px; align-items: center; padding-top: 0; }
+.cafe-qr { text-align: center; }
+.cafe-qr .qr { width: 230px; height: 230px; object-fit: contain; display: block; margin: 0 auto 8px; border-radius: 12px; background: #fff; padding: 8px; border: 1px solid var(--line); }
+.cafe-qr p { margin: 0; }
+.cafe-txt .taza { font-size: 38px; line-height: 1; margin-bottom: 4px; }
+.cafe-txt h2 { font-size: 1.28em; margin-bottom: 8px; }
+.cafe-txt p { margin: 0; }
+.cafe-txt .sugerencias { margin: 14px 0 0; max-width: none; }
+.yape-nombre { margin: 0 0 4px !important; font-size: 1.02em; }
+.sugerencias { margin: 16px auto 0; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line); text-align: left; max-width: 440px; }
+.sugerencias p { margin: 0 0 8px; font-size: .9em; }
+.sug-botones { display: flex; gap: 8px; flex-wrap: wrap; }
+.sug-botones .btn.wa { color: #128c4a; }
+.lista-sug { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 4px; }
 
 ::-webkit-scrollbar { width: 12px; height: 12px; }
 ::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }

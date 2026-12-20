@@ -27,9 +27,16 @@ El programa avisa cuando hay una versión nueva y se actualiza solo. Tus aulas n
 - Funciona **sin internet**. Los datos se guardan solo en la PC, en `Documentos\MK Docente Studio\Fichas de trayectoria`.
   Solo se conecta a internet para buscar actualizaciones.
 
-Hecho por **Muchik Media | Apps** — Trujillo, Perú · www.muchikmedia.com · muchikmedia@gmail.com
+Hecho por **Muchik Media | Apps** — Trujillo, Perú · www.muchikmedia.com
+
+¿Una sugerencia, un error o una nueva función que te gustaría? Escríbenos a **muchikmedia@gmail.com**
+o por WhatsApp al **916 283 868**.
 
 ## Novedades
+
+**1.1.1**
+- Botón «Colabora» con el QR de Yape para quien quiera invitar un café (voluntario).
+- Botón «Sugerencias o errores» para escribir a Muchik Media por correo o WhatsApp.
 
 **1.1.0**
 - Nota de conducta de 0 a 20 en todos los niveles (num. 6.1.3). Con nota menor a 11 la descripción es obligatoria

@@ -46,6 +46,12 @@ const TIP = {
 };
 const ICONO_INFO = '<span class="opc" aria-hidden="true">i</span>';
 
+// Contacto de Muchik Media para sugerencias y errores
+const CORREO = 'muchikmedia@gmail.com';
+const WHATSAPP = '51916283868';
+const WHATSAPP_VER = '916 283 868';
+const YAPE_NOMBRE = 'Alex Vas.';
+
 // =====================================================================
 // Arranque
 // =====================================================================
@@ -126,6 +132,7 @@ function shell(contenido) {
   <footer class="pie">
     <span>MK Docente Studio ${esc(S.info.version || '')} · Hecho por Muchik Media | Apps · Trujillo, Perú</span>
     <span style="flex:1"></span>
+    <button class="btn fantasma chico" data-acc="sugerencias">${I.mensaje}Sugerencias o errores</button>
     <button class="btn fantasma chico" data-acc="compartir">${I.compartir}Compartir con colegas</button>
     ${S.qr ? `<button class="btn chico cafe" data-acc="colabora">☕ Colabora</button>` : ''}
   </footer>`;
@@ -155,6 +162,8 @@ document.addEventListener('click', async (e) => {
     if (a === 'acerca') abrirAcerca();
     if (a === 'compartir') abrirCompartir();
     if (a === 'colabora') abrirCafe();
+    if (a === 'sugerencias') abrirSugerencias();
+    if (a === 'escribir-correo' || a === 'escribir-whatsapp') escribirAMuchik(a === 'escribir-correo' ? 'correo' : 'whatsapp');
     return;
   }
   const p = e.target.closest('.pasos [data-paso]');
@@ -1181,6 +1190,7 @@ function abrirAcerca() {
       <div class="muted">Versión ${esc(S.info.version || '—')}</div>
       <p style="max-width:420px;margin:12px auto 0">Herramientas para facilitar el trabajo del docente. Incluye la <b>Ficha de Trayectoria Educativa del Estudiante</b> (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU).</p>
       <div class="aviso info" style="text-align:left;margin:14px auto 0;max-width:440px">${I.escudo}<div>Los datos de tus estudiantes se guardan solo en esta computadora. El programa únicamente se conecta a internet para buscar actualizaciones.</div></div>
+      ${bloqueSugerencias()}
       <div class="creditos">
         <b>Muchik Media | Apps</b>
         <span class="muted">Trujillo – Perú</span>
@@ -1331,6 +1341,43 @@ function abrirCompartir() {
 }
 
 // =====================================================================
+// Sugerencias, errores y nuevas funciones
+// =====================================================================
+function bloqueSugerencias() {
+  return `<div class="sugerencias">
+    <p><b>¿Tienes una sugerencia, encontraste un error o quieres una nueva función?</b> Escríbenos a Muchik Media:</p>
+    <div class="sug-botones">
+      <button class="btn chico" data-acc="escribir-correo">${I.correo}${CORREO}</button>
+      <button class="btn chico wa" data-acc="escribir-whatsapp">${I.whatsapp}WhatsApp ${WHATSAPP_VER}</button>
+    </div>
+  </div>`;
+}
+function escribirAMuchik(medio) {
+  const v = S.info.version || '';
+  const texto = `Hola Muchik Media 👋 Les escribo sobre MK Docente Studio (versión ${v}): `;
+  if (medio === 'correo') {
+    api.shell.web(`mailto:${CORREO}?subject=${encodeURIComponent(`MK Docente Studio ${v}: sugerencia o error`)}&body=${encodeURIComponent(texto)}`);
+  } else {
+    api.shell.web(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`);
+  }
+}
+function abrirSugerencias() {
+  modal(`
+    <div class="modal-cab"><h2>Sugerencias, errores y nuevas funciones</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo">
+      <p style="margin-top:0">MK Docente Studio se mejora con lo que nos cuentan los docentes. Escríbenos si:</p>
+      <ul class="lista-sug">
+        <li>Encontraste un error o algo no funciona como esperabas.</li>
+        <li>Tienes una idea para mejorar las fichas o los textos.</li>
+        <li>Te gustaría una nueva función que facilite tu trabajo.</li>
+      </ul>
+      <p class="muted small">Si es un error, cuéntanos qué estabas haciendo y, si puedes, envía una captura de pantalla.</p>
+      ${bloqueSugerencias()}
+    </div>
+    <div class="modal-pie"><button class="btn pri" data-cerrar>Cerrar</button></div>`, { clase: 'medio' });
+}
+
+// =====================================================================
 // Colabora (invítame un café)
 // =====================================================================
 function comprobarQR() {
@@ -1347,12 +1394,18 @@ function abrirCafe(despuesDeDescargar = false) {
   const m = modal(`
     <div class="modal-cab"><span style="flex:1"></span><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
     <div class="modal-cuerpo cafe-modal">
-      <div class="taza">☕</div>
-      <h2>${despuesDeDescargar ? '¿Te ahorró tiempo? Invítame un café' : 'Invítame un café'}</h2>
-      <p>MK Docente Studio es gratuito. Si te fue útil, puedes dejar una colaboración voluntaria por Yape, del monto que quieras. Con tu aporte sigo mejorándolo y agregando más herramientas para docentes.</p>
-      <img class="qr" src="img/yape-qr.png" alt="Código QR de Yape">
-      <p class="muted small">Abre tu app Yape, elige «Escanear QR» y apunta a este código.</p>
-      <p class="muted small" style="margin-top:10px">¡Gracias por apoyar! · Muchik Media | Apps</p>
+      <div class="cafe-qr">
+        <img class="qr" src="img/yape-qr.png" alt="Código QR de Yape">
+        <p class="yape-nombre">Yape a nombre de <b>${esc(YAPE_NOMBRE)}</b></p>
+        <p class="muted small">Abre Yape, elige «Escanear QR» y apunta a este código.</p>
+      </div>
+      <div class="cafe-txt">
+        <div class="taza">☕</div>
+        <h2>${despuesDeDescargar ? '¿Te ahorró tiempo? Invítame un café' : 'Invítame un café'}</h2>
+        <p>MK Docente Studio es gratuito. Si te fue útil, puedes dejar una colaboración voluntaria por Yape, del monto que quieras. Con tu aporte sigo mejorándolo y agregando más herramientas para docentes.</p>
+        <p class="muted small" style="margin-top:8px">¡Gracias por apoyar! · Muchik Media | Apps</p>
+        ${bloqueSugerencias()}
+      </div>
     </div>
     <div class="modal-pie"><span class="izq small">Otra forma de ayudar: compartirlo con tus colegas.</span>
       <button class="btn" data-acc="compartir">${I.compartir}Compartir</button><button class="btn pri" data-cerrar>Cerrar</button></div>`, { clase: 'cafe-caja' });
