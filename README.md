@@ -14,6 +14,8 @@ Programa gratuito para Windows que llena de forma masiva la **Ficha de Trayector
 
 El programa avisa cuando hay una versión nueva y se actualiza solo. Tus aulas no se pierden al actualizar.
 
+📘 **[Guía rápida de uso (PDF)](https://github.com/muchikmedia-arch/mk-docente-studio/raw/main/docs/Guia-rapida-MK-Docente-Studio.pdf)**: cómo instalarlo y llenar las fichas paso a paso.
+
 ## Qué hace
 
 - Carga la lista de estudiantes desde texto pegado, Excel, Word, la nómina del SIAGIE (Excel o PDF) o un PDF.
