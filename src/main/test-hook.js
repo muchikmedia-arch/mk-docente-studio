@@ -127,6 +127,12 @@ async function ejecutar(win) {
   fs.mkdirSync(dirVarios, { recursive: true });
   const r3 = await js(`(async () => { const f = __mk.fichasPara(__mk.S.aula.estudiantes.slice(0,3)); return await api.exportar.pdfVarios({ items: f.map(x => ({ html: __mk.documentoPDF([x]), nombre: x.archivo })), carpeta: 'x', ruta: ${JSON.stringify(dirVarios)} }); })()`);
   const r4 = await js(`(async () => { const f = __mk.fichasPara(__mk.S.aula.estudiantes.slice(0,3)); return await api.exportar.docxVarios({ fichas: f, carpeta: 'x', ruta: ${JSON.stringify(dirVarios)} }); })()`);
+  fs.writeFileSync(path.join(out, 'fichas.json'), JSON.stringify(await js(`__mk.fichasPara(__mk.S.aula.estudiantes)`)));
+  // Sin el logo del Minedu (opción desactivada)
+  const r5 = await js(`(async () => { const f = __mk.fichasPara(__mk.S.aula.estudiantes.slice(0,1)).map(x => ({ ...x, encabezado: false }));
+    const a = await api.exportar.pdf({ html: __mk.documentoPDF(f), nombre: 'x', ruta: ${JSON.stringify(path.join(out, 'sinlogo.pdf'))} });
+    const b = await api.exportar.docx({ fichas: f, nombre: 'x', ruta: ${JSON.stringify(path.join(out, 'sinlogo.docx'))} });
+    return { ok: !!(a.ok && b.ok) }; })()`);
   await js(`__mk.guardarYa()`);
 
   // Tema oscuro e inicio con aulas
@@ -139,7 +145,7 @@ async function ejecutar(win) {
   await js(`document.querySelector('[data-acc="acerca"]').click()`);
   await foto('15-acerca');
 
-  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify({ r1, r2, r3, r4, errores }, null, 2));
+  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify({ r1, r2, r3, r4, r5, errores }, null, 2));
   app.exit(0);
 }
 

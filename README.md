@@ -36,6 +36,11 @@ o por WhatsApp al **916 283 868**.
 
 ## Novedades
 
+**1.1.2**
+- Logo del Ministerio de Educación arriba de cada página, como en el formato oficial (opcional).
+- La ficha sale casi igual al Anexo N.° 3: mismas letras, tamaños, celdas grises y columnas, en PDF y en Word.
+- El nombre de la institución ya no se imprime en la ficha (el formato oficial no lo tiene).
+
 **1.1.1**
 - Botón «Colabora» con el QR de Yape para quien quiera invitar un café (voluntario).
 - Botón «Sugerencias o errores» para escribir a Muchik Media por correo o WhatsApp.

@@ -5,13 +5,17 @@ Descarga **MK-Docente-Studio-Instalador.exe** (en «Assets», más abajo) y ábr
 
 Si ya tienes el programa instalado, se actualiza solo: al abrirlo verás el aviso «Hay una nueva versión».
 
+### Novedades de la versión 1.1.2
+- La ficha lleva el **logo del Ministerio de Educación** arriba de cada página, como el formato oficial (se puede quitar en «Opciones de la hoja»).
+- La ficha sale casi igual al Anexo N.° 3: Arial 11 en títulos y textos, 9 en las tablas, celdas de encabezado en gris, viñetas en «Datos generales» y las mismas proporciones de columnas. Igual en PDF y en Word.
+- El nombre de la institución ya no se imprime en la ficha (el formato oficial no lo tiene); solo sirve para reconocer el aula en tu lista.
+- En Word, el encabezado de una tabla ya no queda solo al final de una página.
+
 ### Novedades de la versión 1.1.1
 - Nota de conducta de 0 a 20 en todos los niveles (num. 6.1.3). Con nota menor a 11 la descripción es obligatoria y se indica la matrícula condicional (num. 6.1.1 y 6.1.4).
 - Datos opcionales que pide la norma y no tienen espacio en el Anexo 3: nivel de comprensión lectora, contacto de los padres y número de faltas y tardanzas.
 - Aviso cuando el lugar que ocupa es mayor que el número de hermanos.
-- Botón «Compartir» para enviar el programa a tus colegas por WhatsApp, Facebook, Telegram o correo.
-- Botón «Colabora» para invitar un café por Yape (voluntario).
-- Botón «Sugerencias o errores» para escribir a Muchik Media.
+- Botones «Compartir», «Colabora» (Yape, voluntario) y «Sugerencias o errores».
 - Corrección: el programa ya no queda abierto en segundo plano después de guardar un PDF.
 
 ¿Sugerencias o errores? muchikmedia@gmail.com · WhatsApp 916 283 868 — Muchik Media | Apps, Trujillo - Perú

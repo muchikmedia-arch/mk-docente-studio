@@ -294,7 +294,7 @@ function pasoAula(cont) {
         </div>
       </div>
       <div class="fila2">
-        <div class="campo"><label for="f-ie">Institución educativa <span class="muted small">(opcional)</span></label><input id="f-ie" class="input" data-f="ie" value="${esc(a.ie)}" placeholder="Ej.: I.E. N.° 80123 San José"><div class="ayuda">Aparece en el encabezado de cada ficha.</div></div>
+        <div class="campo"><label for="f-ie">Institución educativa <span class="muted small">(opcional)</span></label><input id="f-ie" class="input" data-f="ie" value="${esc(a.ie)}" placeholder="Ej.: I.E. N.° 80123 San José"><div class="ayuda">Te ayuda a reconocer el aula en tu lista. No se imprime: la ficha sale igual al formato oficial.</div></div>
         <div class="campo"><label for="f-doc">Docente o tutor(a) <span class="muted small">(opcional)</span></label><input id="f-doc" class="input" data-f="docente" value="${esc(a.docente)}" placeholder="Tu nombre, si quieres que aparezca bajo la firma"></div>
       </div>
       <div class="campo"><span class="lbl">Áreas que aparecen en la ficha</span>
@@ -310,7 +310,7 @@ function pasoAula(cont) {
           <div class="seg" data-seg="formatoNombre"><button class="${a.formatoNombre === 'nombres' ? 'on' : ''}" data-v="nombres">Nombres Apellidos</button><button class="${a.formatoNombre === 'apellidos' ? 'on' : ''}" data-v="apellidos">Apellidos, Nombres</button></div>
         </div>
         <div class="campo"><span class="lbl">Opciones de la hoja</span>
-          <label class="switch"><input type="checkbox" data-op="encabezado" ${a.encabezado !== false ? 'checked' : ''}>Encabezado con el número de la R.M.</label>
+          <label class="switch"><input type="checkbox" data-op="encabezado" ${a.encabezado !== false ? 'checked' : ''}>Logo del Minedu en la parte superior</label>
           <label class="switch" style="margin-top:6px"><input type="checkbox" data-op="firma" ${a.firma ? 'checked' : ''}>Espacio para la firma del docente</label>
         </div>
       </div>

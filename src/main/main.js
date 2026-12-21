@@ -7,6 +7,7 @@ const os = require('os');
 const { pathToFileURL } = require('url');
 const { leerArchivoLista } = require('./importers');
 const { crearDocx } = require('./docx-export');
+const { plantillaEncabezado } = require('./logo');
 const updater = require('./updater');
 
 const APP_ROOT = path.join(__dirname, '..', '..');
@@ -218,9 +219,12 @@ async function htmlAPdf(html) {
   fs.writeFileSync(tmp, html, 'utf8');
   try {
     await ventanaPdf.loadFile(tmp);
+    // Con el logo del Minedu, este se dibuja en el margen superior de cada página.
+    const conLogo = html.includes('<meta name="mk-logo" content="1">');
     return await ventanaPdf.webContents.printToPDF({
       pageSize: 'A4', printBackground: true, preferCSSPageSize: true,
       margins: { marginType: 'none' },
+      ...(conLogo ? { displayHeaderFooter: true, headerTemplate: plantillaEncabezado(), footerTemplate: '<div></div>' } : {}),
     });
   } finally {
     fs.rm(tmp, { force: true }, () => {});
