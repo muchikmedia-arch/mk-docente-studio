@@ -5,6 +5,10 @@ Programa gratuito para Windows que llena de forma masiva la **Ficha de Trayector
 
 ## Descargar
 
+> ⚠️ **MK Docente Studio es gratuito y está prohibida su venta.** Esta página es el único lugar oficial de descarga.
+> Si alguien te lo vendió o te quiere cobrar por instalarlo, no lo compres y denúncialo: envía la captura del anuncio
+> y los datos del vendedor por WhatsApp al **916 283 868**. Los vendedores serán denunciados ante Indecopi y reportados en las redes donde lo ofrezcan.
+
 **[Descargar MK Docente Studio para Windows](https://github.com/muchikmedia-arch/mk-docente-studio/releases/latest/download/MK-Docente-Studio-Instalador.exe)** (unos 137 MB)
 
 1. Abre el archivo descargado.
@@ -35,6 +39,9 @@ Hecho por **Muchik Media | Apps** — Trujillo, Perú · www.muchikmedia.com
 o por WhatsApp al **916 283 868**.
 
 ## Novedades
+
+**1.1.3**
+- Aviso al abrir el programa: es gratuito, nadie está autorizado a venderlo y cómo denunciar a quien lo venda.
 
 **1.1.2**
 - Logo del Ministerio de Educación arriba de cada página, como en el formato oficial (opcional).

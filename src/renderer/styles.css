@@ -440,3 +440,22 @@ textarea.input { resize: vertical; min-height: 220px; font-family: inherit; }
   .descargas { grid-template-columns: repeat(2, 1fr); }
   .descargas h2 { grid-column: 1 / -1; }
 }
+
+/* ---------------------------------------------------------------- aviso: programa gratuito */
+.aviso-gratis-caja { width: min(640px, 100%); border-top: 6px solid var(--danger); }
+.aviso-gratis { padding: 22px 26px 12px; }
+.ag-cab { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
+.ag-icono { width: 52px; height: 52px; border-radius: 14px; background: var(--danger-soft); color: var(--danger); display: flex; align-items: center; justify-content: center; flex: none; }
+.ag-icono svg { width: 30px; height: 30px; }
+.ag-pre { font-size: .78em; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--danger); }
+.ag-cab h2 { font-size: 1.45em; line-height: 1.2; margin: 0; }
+.ag-cab h2 span { color: var(--accent, #16a34a); }
+.ag-lead { margin: 0 0 12px; font-size: 1.05em; line-height: 1.5; }
+.ag-alerta { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 10px; background: var(--danger-soft); border: 1px solid color-mix(in srgb, var(--danger) 35%, transparent); line-height: 1.45; }
+.ag-alerta svg { width: 20px; height: 20px; color: var(--danger); flex: none; margin-top: 2px; }
+.ag-oficial { margin: 12px 0; line-height: 1.5; }
+.ag-oficial b { font-family: ui-monospace, Consolas, monospace; font-size: .95em; color: var(--primary); }
+.ag-denuncia { padding: 12px 14px; border-radius: 10px; background: var(--warn-soft); line-height: 1.5; font-size: .95em; }
+.btn.ag-wa { color: #128c4a; }
+.gratis-pie { color: var(--danger); cursor: pointer; font-weight: 700; }
+.gratis-pie:hover { text-decoration: underline; }

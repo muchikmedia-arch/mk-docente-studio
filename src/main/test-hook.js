@@ -22,6 +22,11 @@ async function ejecutar(win) {
     fs.writeFileSync(path.join(out, nombre + '.png'), img.toPNG());
   };
   const errores = [];
+  // Aviso de programa gratuito: debe aparecer al abrir
+  const aviso = await js(`!!document.querySelector('#capa-modal .aviso-gratis')`);
+  fs.writeFileSync(path.join(out, 'aviso.json'), JSON.stringify({ aviso }));
+  if (!process.env.MKDS_TEST_GUIA) await foto('00-aviso');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''`);
   if (process.env.MKDS_TEST_GUIA) return capturasGuia(win, js, foto, out, fixtures);
   if (process.env.MKDS_TEST_CIERRE) {
     // Exporta un PDF y cierra la ventana: el programa debe terminar solo.
@@ -139,6 +144,9 @@ async function ejecutar(win) {
   await js(`document.documentElement.dataset.theme='dark'; __mk.irInicio()`);
   await espera(500);
   await foto('13-inicio-oscuro');
+  await js(`__mk.avisoGratuito()`);
+  await foto('13b-aviso-oscuro');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''`);
   await js(`document.documentElement.dataset.theme='dark'; __mk.abrirAula(__mk.S.aulas[0].id)`);
   await espera(600);
   await foto('14-llenar-oscuro');
@@ -154,6 +162,9 @@ async function capturasGuia(win, js, foto, out, fixtures) {
   win.setContentSize(1280, 760);
   await espera(500);
   const limpio = `document.querySelector('#toasts').innerHTML='';`;
+  await js(`__mk.avisoGratuito()`);
+  await foto('g00-aviso');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''`);
   await foto('g01-inicio');
   await js(`document.querySelector('[data-nueva]').click()`);
   await espera(300);

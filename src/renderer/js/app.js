@@ -32,7 +32,7 @@ const SEXO_LETRA = (s) => (s === 'F' ? 'M' : s === 'M' ? 'H' : '?');
 
 // Enlace para compartir el programa (página de descarga)
 const ENLACE_DESCARGA = 'https://github.com/muchikmedia-arch/mk-docente-studio#descargar';
-const MENSAJE_COMPARTIR = 'Hola colega 👋 Te comparto MK Docente Studio, un programa gratuito para Windows que llena las Fichas de Trayectoria Educativa (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU) de todo el aula en minutos y las descarga en Word o PDF. Carga la lista desde Excel, Word o el SIAGIE y funciona sin internet. Descárgalo aquí:';
+const MENSAJE_COMPARTIR = 'Hola colega 👋 Te comparto MK Docente Studio, un programa gratuito para Windows que llena las Fichas de Trayectoria Educativa (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU) de todo el aula en minutos y las descarga en Word o PDF. Carga la lista desde Excel, Word o el SIAGIE y funciona sin internet. Es totalmente gratis: si alguien te lo quiere vender, no lo compres. Descárgalo aquí:';
 
 // Avisos de los datos que pide la norma pero no tienen espacio en el Anexo 3
 const RM = 'La R.M. N.° 751-2026-MINEDU';
@@ -51,6 +51,8 @@ const CORREO = 'muchikmedia@gmail.com';
 const WHATSAPP = '51916283868';
 const WHATSAPP_VER = '916 283 868';
 const YAPE_NOMBRE = 'Alex Vas.';
+// Única página oficial de descarga (se muestra en el aviso contra la venta)
+const ENLACE_OFICIAL = 'github.com/muchikmedia-arch/mk-docente-studio';
 
 // =====================================================================
 // Arranque
@@ -68,6 +70,7 @@ async function iniciar() {
     if (t) t.textContent = `${n} de ${total}`;
   });
   await irInicio();
+  avisoGratuito();
 }
 
 function aplicarAjustes() {
@@ -130,7 +133,7 @@ function shell(contenido) {
   ${enAula ? pasosHTML() : ''}
   <main class="contenido" id="contenido">${contenido}</main>
   <footer class="pie">
-    <span>MK Docente Studio ${esc(S.info.version || '')} · Hecho por Muchik Media | Apps · Trujillo, Perú</span>
+    <span>MK Docente Studio ${esc(S.info.version || '')} · <b class="gratis-pie" data-acc="aviso-gratis" data-tip="Este programa es gratuito. Si alguien te lo vendió, denúncialo.">Gratuito, prohibida su venta</b> · Hecho por Muchik Media | Apps · Trujillo, Perú</span>
     <span style="flex:1"></span>
     <button class="btn fantasma chico" data-acc="sugerencias">${I.mensaje}Sugerencias o errores</button>
     <button class="btn fantasma chico" data-acc="compartir">${I.compartir}Compartir con colegas</button>
@@ -163,6 +166,7 @@ document.addEventListener('click', async (e) => {
     if (a === 'compartir') abrirCompartir();
     if (a === 'colabora') abrirCafe();
     if (a === 'sugerencias') abrirSugerencias();
+    if (a === 'aviso-gratis') avisoGratuito();
     if (a === 'escribir-correo' || a === 'escribir-whatsapp') escribirAMuchik(a === 'escribir-correo' ? 'correo' : 'whatsapp');
     return;
   }
@@ -1190,6 +1194,7 @@ function abrirAcerca() {
       <div class="muted">Versión ${esc(S.info.version || '—')}</div>
       <p style="max-width:420px;margin:12px auto 0">Herramientas para facilitar el trabajo del docente. Incluye la <b>Ficha de Trayectoria Educativa del Estudiante</b> (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU).</p>
       <div class="aviso info" style="text-align:left;margin:14px auto 0;max-width:440px">${I.escudo}<div>Los datos de tus estudiantes se guardan solo en esta computadora. El programa únicamente se conecta a internet para buscar actualizaciones.</div></div>
+      <div class="aviso error" style="text-align:left;margin:10px auto 0;max-width:440px">${I.alerta}<div><b>Programa gratuito, prohibida su venta.</b> Si alguien te lo vendió, denúncialo por WhatsApp al ${WHATSAPP_VER.replace(/ /g, '\u00a0')}. Página oficial: ${ENLACE_OFICIAL}</div></div>
       ${bloqueSugerencias()}
       <div class="creditos">
         <b>Muchik Media | Apps</b>
@@ -1295,6 +1300,40 @@ function toast(texto, { error = false, acciones = [], duracion = 4500 } = {}) {
   }
   $('#toasts').appendChild(t);
   setTimeout(() => t.remove(), duracion);
+}
+
+// =====================================================================
+// Aviso contra la venta del programa (aparece cada vez que se abre)
+// =====================================================================
+function avisoGratuito() {
+  const m = modal(`
+    <div class="modal-cuerpo aviso-gratis">
+      <div class="ag-cab">
+        <div class="ag-icono">${I.escudo}</div>
+        <div><div class="ag-pre">Aviso importante</div><h2>MK Docente Studio es <span>GRATUITO</span></h2></div>
+      </div>
+      <p class="ag-lead">Este programa es gratuito para todos los docentes. <b>Nadie está autorizado a venderlo</b> ni a cobrar por instalarlo, activarlo o actualizarlo.</p>
+      <div class="ag-alerta">${I.alerta}<div><b>Si te lo vendieron, te engañaron.</b> Hay personas que lo ofrecen como si fuera suyo. No te dejes sorprender por estafadores.</div></div>
+      <p class="ag-oficial">Descárgalo y compártelo solo desde la página oficial:<br><b>${ENLACE_OFICIAL}</b></p>
+      <div class="ag-denuncia"><b>¿Viste a alguien vendiéndolo?</b> Denúncialo en tus redes sociales y envíanos por WhatsApp (${WHATSAPP_VER.replace(/ /g, '\u00a0')}) la captura del anuncio y el número o la página del vendedor. Los vendedores serán denunciados ante Indecopi y reportados en las redes donde lo ofrezcan.</div>
+    </div>
+    <div class="modal-pie">
+      <button class="btn ag-wa" data-ag="reportar">${I.whatsapp}Reportar una venta</button>
+      <button class="btn" data-ag="copiar">${I.copiar}Copiar enlace oficial</button>
+      <button class="btn pri" data-cerrar>Entendido</button>
+    </div>`, { clase: 'medio aviso-gratis-caja', fijo: true });
+  m.el.addEventListener('click', async (e) => {
+    const a = e.target.closest('[data-ag]')?.dataset.ag;
+    if (a === 'reportar') {
+      const texto = 'Hola Muchik Media, quiero reportar a alguien que está vendiendo MK Docente Studio. Les envío la captura y los datos del vendedor: ';
+      api.shell.web(`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(texto)}`);
+    }
+    if (a === 'copiar') {
+      await api.portapapeles('https://' + ENLACE_OFICIAL);
+      toast('Enlace oficial copiado. Pégalo donde quieras con Ctrl + V.');
+    }
+  });
+  setTimeout(() => $('[data-cerrar]', m.el)?.focus(), 30);
 }
 
 // =====================================================================
@@ -1437,6 +1476,6 @@ document.addEventListener('mouseover', (e) => {
 document.addEventListener('scroll', ocultarTip, true);
 
 // Para pruebas automáticas
-window.__mk = { S, irPaso, abrirAula, irInicio, aplicarPerfil, revisarImportacion, fichasPara, documentoPDF, G, Imp, guardarYa, abrirCompartir, abrirCafe, mostrarTip };
+window.__mk = { S, irPaso, abrirAula, irInicio, aplicarPerfil, revisarImportacion, fichasPara, documentoPDF, G, Imp, guardarYa, abrirCompartir, abrirCafe, mostrarTip, avisoGratuito };
 
 iniciar();
