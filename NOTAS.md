@@ -8,6 +8,14 @@ Si ya tienes el programa instalado, se actualiza solo: al abrirlo verás el avis
 ### ⚠️ Programa gratuito, prohibida su venta
 MK Docente Studio es gratuito para todos los docentes. Si alguien te lo vendió o te quiere cobrar por instalarlo, no lo compres y denúncialo: envía la captura del anuncio y los datos del vendedor por WhatsApp al **916 283 868**.
 
+### Novedades de la versión 1.2.0
+Nuevas herramientas para el fin de año y la primera semana de clases (R.M. N.° 751-2026-MINEDU):
+- **Informe pedagógico (Anexo N.° 1)** para estudiantes con discapacidad o con señales de alerta. Marcas lo observado en los 11 indicadores de la guía (Sí, A veces o No) y el programa redacta las descripciones, las barreras, las conclusiones y los ajustes razonables. Toma los datos del aula y de la ficha de trayectoria. Se descarga en Word o PDF, con el mismo formato del anexo.
+- **Resumen del aula**: en una sola hoja, los estudiantes que necesitan atención prioritaria, los logros por área, la comprensión lectora, la conducta, la asistencia, las barreras y sugerencias para planificar. En Word o PDF.
+- **Pasar el aula al nuevo año**: con un botón en «Mis aulas» se crea el aula del grado siguiente con los mismos estudiantes, lista para las fichas de 2027. El resumen de las fichas de 2026 te espera en la nueva aula.
+- **Archivo de traspaso**: si tus estudiantes pasan a otro docente, guárdale un archivo con tus fichas e informes. Él lo abre con «Abrir fichas recibidas» y ve el resumen de alertas. El archivo solo se crea cuando tú lo pides y no se envía por internet.
+- La guía rápida incluye las nuevas herramientas.
+
 ### Novedades de la versión 1.1.3
 - Cada vez que se abre el programa aparece un aviso: es gratuito, nadie está autorizado a venderlo, cuál es la página oficial de descarga y cómo denunciar a quien lo venda (botón «Reportar una venta»).
 - El mensaje para compartir con colegas ahora recuerda que el programa es gratis.

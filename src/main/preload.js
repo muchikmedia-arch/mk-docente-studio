@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('api', {
     abrir: (id) => ipcRenderer.invoke('aulas:abrir', id),
     guardar: (aula) => ipcRenderer.invoke('aulas:guardar', aula),
     eliminar: (id) => ipcRenderer.invoke('aulas:eliminar', id),
+    exportarArchivo: (op) => ipcRenderer.invoke('aulas:exportarArchivo', op),
+    importarArchivo: (op) => ipcRenderer.invoke('aulas:importarArchivo', op),
   },
   archivo: {
     elegir: (op) => ipcRenderer.invoke('archivo:elegir', op),
@@ -28,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
     pdfVarios: (op) => ipcRenderer.invoke('exportar:pdfVarios', op),
     docx: (op) => ipcRenderer.invoke('exportar:docx', op),
     docxVarios: (op) => ipcRenderer.invoke('exportar:docxVarios', op),
+    modeloDocx: (op) => ipcRenderer.invoke('exportar:modeloDocx', op),
     alProgreso: (fn) => on('exportar:progreso', fn),
   },
   portapapeles: (texto) => ipcRenderer.invoke('portapapeles:escribir', texto),

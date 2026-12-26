@@ -7,6 +7,7 @@ const os = require('os');
 const { pathToFileURL } = require('url');
 const { leerArchivoLista } = require('./importers');
 const { crearDocx } = require('./docx-export');
+const { crearDocxModelo } = require('./docx-modelo');
 const { plantillaEncabezado } = require('./logo');
 const updater = require('./updater');
 
@@ -164,6 +165,9 @@ ipcMain.handle('aulas:listar', () => {
       out.push({
         id: a.id, nivel: a.nivel, grado: a.grado, seccion: a.seccion, anio: a.anio, ie: a.ie,
         estudiantes: (a.estudiantes || []).length, modificado: a.modificado,
+        origen: a.origen ? { id: a.origen.id, anio: a.origen.anio } : null,
+        recibido: a.recibido ? { de: a.recibido.de || '', fecha: a.recibido.fecha || '' } : null,
+        informes: (a.estudiantes || []).filter((e) => e && e.informe).length,
       });
     } catch { /* archivo dañado: se ignora */ }
   }
@@ -186,6 +190,41 @@ ipcMain.handle('aulas:eliminar', (_e, id) => {
   fs.mkdirSync(pap, { recursive: true });
   if (fs.existsSync(f)) fs.renameSync(f, path.join(pap, `${idSeguro(id)}-${Date.now()}.json`));
   return true;
+});
+
+// Archivo de traspaso (.mkdocente): el docente se lo entrega al del siguiente año
+const EXT_TRASPASO = 'mkdocente';
+ipcMain.handle('aulas:exportarArchivo', async (_e, { datos, nombre, ruta }) => {
+  let file = ruta;
+  if (!file) {
+    const r = await dialog.showSaveDialog(win, {
+      title: 'Guardar archivo para el docente del próximo año',
+      defaultPath: path.join(app.getPath('documents'), nombreArchivo(nombre) + '.' + EXT_TRASPASO),
+      filters: [{ name: 'Fichas de MK Docente Studio', extensions: [EXT_TRASPASO] }],
+    });
+    if (r.canceled) return { cancelado: true };
+    file = r.filePath;
+  }
+  fs.writeFileSync(file, JSON.stringify(datos), 'utf8');
+  return { ok: true, ruta: file };
+});
+ipcMain.handle('aulas:importarArchivo', async (_e, { ruta } = {}) => {
+  let file = ruta;
+  if (!file) {
+    const r = await dialog.showOpenDialog(win, {
+      title: 'Abrir las fichas que te entregaron',
+      properties: ['openFile'],
+      filters: [{ name: 'Fichas de MK Docente Studio', extensions: [EXT_TRASPASO, 'json'] }],
+    });
+    if (r.canceled) return { cancelado: true };
+    file = r.filePaths[0];
+  }
+  try {
+    if (fs.statSync(file).size > 20 * 1024 * 1024) return { error: 'El archivo es demasiado grande para ser un archivo de fichas.' };
+    return { datos: JSON.parse(fs.readFileSync(file, 'utf8')), nombre: path.basename(file) };
+  } catch {
+    return { error: 'No se pudo leer el archivo. Verifica que sea un archivo de fichas de MK Docente Studio (.mkdocente).' };
+  }
 });
 
 // ---------------------------------------------------------------- IPC: abrir y leer listas
@@ -296,6 +335,14 @@ ipcMain.handle('exportar:docxVarios', async (_e, { fichas, carpeta, ruta }) => {
     progreso(++n, fichas.length);
   }
   return { ok: true, ruta: dir, total: n, carpeta: true };
+});
+
+// Informe pedagógico y Resumen del aula (modelo de documento)
+ipcMain.handle('exportar:modeloDocx', async (_e, { modelos, nombre, titulo, ruta }) => {
+  const file = ruta || (await elegirGuardar(nombre, 'docx', 'Guardar documento de Word'));
+  if (!file) return { cancelado: true };
+  fs.writeFileSync(file, await crearDocxModelo(modelos, titulo));
+  return { ok: true, ruta: file };
 });
 
 // ---------------------------------------------------------------- IPC: abrir archivos y enlaces

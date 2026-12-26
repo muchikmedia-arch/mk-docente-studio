@@ -140,6 +140,75 @@ async function ejecutar(win) {
     return { ok: !!(a.ok && b.ok) }; })()`);
   await js(`__mk.guardarYa()`);
 
+  // ------------------------------------------------ Informe pedagógico (Anexo 1)
+  await js(`__mk.irPaso('informe')`);
+  await espera(300);
+  await foto('16-informe-vacio');
+  await js(`(async () => { await __mk.agregarInforme(__mk.S.aula.estudiantes[2]); __mk.irPaso('informe'); })()`);
+  await espera(400);
+  await js(`(() => { const c = (sel) => { const el = document.querySelector(sel); if (!el) throw new Error('No hay ' + sel); el.click(); };
+    c('[data-inf-seg="motivo"] [data-v="deteccion"]'); c('[data-inf-seg="diagnostico"] [data-v="no"]');
+    c('[data-inf-todos="S"]'); c('[data-inf-obs="atencion"] [data-v="N"]'); c('[data-inf-obs="instrucciones"] [data-v="AV"]'); c('[data-inf-obs="emociones"] [data-v="AV"]');
+    c('[data-inf-chip="estilo:visual"]'); c('[data-inf-chip="estilo:manipulativo"]');
+    c('[data-inf-chip="bar.cur:metodologia"]'); c('[data-inf-chip="bar.org:transiciones"]');
+    c('[data-inf-seg="expectativas"] [data-v="positivas"]'); c('[data-inf-chip="redes:abuelos"]');
+    c('[data-inf-sugerir-aj]'); c('[data-inf-seg="pep"] [data-v="dua"]');
+    c('[data-inf-chip="derivacion:psicologia"]'); c('[data-inf-chip="compromisos:casa"]'); c('[data-inf-chip="compromisos:reuniones"]');
+    document.querySelector('#toasts').innerHTML = ''; })()`);
+  await espera(300);
+  await foto('17-informe');
+  await js(`document.querySelector('#contenido').scrollTop = 900`);
+  await foto('17b-informe-obs');
+  await js(`document.querySelector('#contenido').scrollTop = 99999`);
+  await foto('17c-informe-final');
+  await js(`__mk.verInforme()`);
+  await espera(300);
+  await foto('18-informe-vista');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''`);
+  const r6 = await js(`(async () => { const e = __mk.S.aula.estudiantes[2]; const m = __mk.INF.modeloInforme(e, __mk.S.aula);
+    const a = await api.exportar.pdf({ html: __mk.documentoModelo([m], 'Informe'), nombre: 'x', ruta: ${JSON.stringify(path.join(out, 'informe.pdf'))} });
+    const b = await api.exportar.modeloDocx({ modelos: [m], nombre: 'x', titulo: 'Informe', ruta: ${JSON.stringify(path.join(out, 'informe.docx'))} });
+    return { ok: !!(a.ok && b.ok), falta: __mk.INF.faltaInforme(e.informe), comp: e.informe.competencias.length }; })()`);
+
+  // ------------------------------------------------ Resumen del aula
+  await js(`__mk.irPaso('resumen')`);
+  await espera(500);
+  await foto('19-resumen');
+  await js(`document.querySelector('#contenido').scrollTop = 700`);
+  await foto('19b-resumen-abajo');
+  const r7 = await js(`(async () => { const m = __mk.RES.modeloResumen(__mk.S.aula);
+    const a = await api.exportar.pdf({ html: __mk.documentoModelo([m], 'Resumen'), nombre: 'x', ruta: ${JSON.stringify(path.join(out, 'resumen.pdf'))} });
+    const b = await api.exportar.modeloDocx({ modelos: [m], nombre: 'x', titulo: 'Resumen', ruta: ${JSON.stringify(path.join(out, 'resumen.docx'))} });
+    const r = __mk.RES.calcularResumen(__mk.S.aula);
+    return { ok: !!(a.ok && b.ok), prioridad: r.prioridad.length, conductaBaja: r.conductaBaja.length }; })()`);
+  await js(`__mk.irPaso(4)`);
+  await espera(400);
+  await foto('19c-revisar-traspaso');
+
+  // ------------------------------------------------ Archivo de traspaso
+  const archivoTraspaso = path.join(out, 'traspaso.mkdocente');
+  const idOriginal = await js(`__mk.S.aula.id`);
+  const r8 = await js(`(async () => { await __mk.guardarYa(); return await api.aulas.exportarArchivo({ datos: __mk.datosTraspaso(__mk.S.aula), nombre: 'x', ruta: ${JSON.stringify(archivoTraspaso)} }); })()`);
+  await js(`__mk.abrirRecibidas(${JSON.stringify(archivoTraspaso)})`);
+  await espera(800);
+  await foto('20-recibidas-resumen');
+  const r9 = await js(`(() => { const a = __mk.S.aula; return { ok: !!a.recibido && a.id !== ${JSON.stringify(idOriginal)}, estudiantes: a.estudiantes.length,
+    informe: !!a.estudiantes[2].informe, logros: Object.keys(a.estudiantes[2].logros).length, vista: __mk.S.paso }; })()`);
+
+  // ------------------------------------------------ Pasar al siguiente año
+  await js(`__mk.pasarSiguienteAnio(${JSON.stringify(idOriginal)})`);
+  await espera(500);
+  await foto('21-pasar');
+  await js(`document.querySelector('.modal [data-ok]').click()`);
+  await espera(900);
+  await js(`document.querySelector('#toasts').innerHTML = ''`);
+  await foto('22-resumen-origen');
+  const r10 = await js(`(async () => { const a = __mk.S.aula; const e = a.estudiantes[2];
+    await __mk.agregarInforme(e);
+    return { ok: a.origen && a.origen.id === ${JSON.stringify(idOriginal)} && a.grado === '6' && !Object.keys(e.logros).length,
+      anio: a.anio, base: e.informe.base && e.informe.base.anio, comp: e.informe.competencias.length, texto: document.querySelector('.res-papel') ? 'resumen' : 'sin resumen' }; })()`);
+  await js(`__mk.guardarYa()`);
+
   // Tema oscuro e inicio con aulas
   await js(`document.documentElement.dataset.theme='dark'; __mk.irInicio()`);
   await espera(500);
@@ -153,7 +222,7 @@ async function ejecutar(win) {
   await js(`document.querySelector('[data-acc="acerca"]').click()`);
   await foto('15-acerca');
 
-  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify({ r1, r2, r3, r4, r5, errores }, null, 2));
+  fs.writeFileSync(path.join(out, 'resultado.json'), JSON.stringify({ r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, errores }, null, 2));
   app.exit(0);
 }
 
@@ -217,6 +286,38 @@ async function capturasGuia(win, js, foto, out, fixtures) {
   await foto('g12-compartir');
   await js(`document.querySelector('#capa-modal').innerHTML = ''; __mk.abrirCafe(true)`);
   await foto('g13-cafe');
+  await js(`document.querySelector('#capa-modal').innerHTML = ''`);
+
+  // Herramientas: tarjeta de traspaso, informe pedagógico, resumen y pasar de año
+  await js(`__mk.irPaso(4)`);
+  await espera(500);
+  await js(limpio);
+  await foto('g14-traspaso');
+  await js(`(async () => { await __mk.agregarInforme(__mk.S.aula.estudiantes[2]); __mk.irPaso('informe'); })()`);
+  await espera(400);
+  await js(`(() => { const c = (sel) => { const el = document.querySelector(sel); if (el) el.click(); };
+    c('[data-inf-seg="motivo"] [data-v="deteccion"]'); c('[data-inf-seg="diagnostico"] [data-v="no"]');
+    c('[data-inf-todos="S"]'); c('[data-inf-obs="atencion"] [data-v="N"]'); c('[data-inf-obs="instrucciones"] [data-v="AV"]');
+    c('[data-inf-chip="estilo:visual"]'); c('[data-inf-chip="estilo:manipulativo"]');
+    c('[data-inf-chip="bar.cur:metodologia"]'); c('[data-inf-seg="expectativas"] [data-v="positivas"]');
+    c('[data-inf-sugerir-aj]'); c('[data-inf-seg="pep"] [data-v="dua"]'); c('[data-inf-chip="compromisos:reuniones"]'); })()`);
+  await espera(300);
+  await js(limpio + `document.querySelector('#contenido').scrollTop = 0`);
+  await foto('g15-informe');
+  await js(`(() => { const t = document.querySelector('.obs-tabla'); document.querySelector('#contenido').scrollTop = t ? t.getBoundingClientRect().top - 190 : 800; })()`);
+  await espera(200);
+  await foto('g16-informe-obs');
+  await js(`__mk.irPaso('resumen')`);
+  await espera(500);
+  await js(limpio);
+  await foto('g17-resumen');
+  await js(`__mk.guardarYa()`);
+  await js(`__mk.irInicio()`);
+  await espera(500);
+  await foto('g18-inicio-aulas');
+  await js(`__mk.pasarSiguienteAnio(__mk.S.aulas[0].id)`);
+  await espera(400);
+  await foto('g19-pasar');
   await js(`document.querySelector('#capa-modal').innerHTML = ''`);
   require('electron').app.exit(0);
 }

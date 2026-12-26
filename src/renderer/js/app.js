@@ -4,6 +4,9 @@ import * as C from './curriculo.js';
 import * as Imp from './importer.js';
 import { fichaHTML, documentoPDF, FICHA_CSS } from './ficha-html.js';
 import { I, LOGO } from './iconos.js';
+import * as INF from './informe.js';
+import * as RES from './resumen.js';
+import { modeloHTML, documentoModelo, MODELO_CSS } from './modelo.js';
 
 const api = window.api;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -21,6 +24,7 @@ const S = {
   buscar: '',
   zoom: 0.9,
   update: null,
+  infActual: null,
 };
 
 // Etiquetas cortas para la grilla
@@ -151,9 +155,13 @@ function pasosHTML() {
     ['Llenar fichas', n > 0 && a.estudiantes.some((e) => Object.keys(e.logros).length)],
     ['Revisar y descargar', false],
   ];
+  const nInf = a.estudiantes.filter((e) => e.informe).length;
   return `<nav class="pasos">${pasos.map(([t, hecho], i) => `
     <button class="paso ${S.paso === i + 1 ? 'activo' : ''} ${hecho && S.paso !== i + 1 ? 'hecho' : ''}" data-paso="${i + 1}">
-      <span class="num">${hecho && S.paso !== i + 1 ? '✓' : i + 1}</span>${t}</button>`).join('')}</nav>`;
+      <span class="num">${hecho && S.paso !== i + 1 ? '✓' : i + 1}</span>${t}</button>`).join('')}
+    <span class="pasos-sep"></span>
+    <button class="paso herr ${S.paso === 'resumen' ? 'activo' : ''}" data-paso="resumen" title="Las alertas de las fichas en una sola hoja">${I.grafico}Resumen del aula</button>
+    <button class="paso herr ${S.paso === 'informe' ? 'activo' : ''}" data-paso="informe" title="Anexo N.° 1 de la R.M. N.° 751-2026-MINEDU">${I.doc}Informe pedagógico${nInf ? `<span class="cuenta">${nInf}</span>` : ''}</button></nav>`;
 }
 
 document.addEventListener('click', async (e) => {
@@ -171,12 +179,13 @@ document.addEventListener('click', async (e) => {
     return;
   }
   const p = e.target.closest('.pasos [data-paso]');
-  if (p) irPaso(Number(p.dataset.paso));
+  if (p) irPaso(/^\d+$/.test(p.dataset.paso) ? Number(p.dataset.paso) : p.dataset.paso);
 });
 
 function irPaso(n) {
   if (!S.aula) return;
-  if (n > 1 && !S.aula.estudiantes.length && n !== 2) {
+  const necesitaLista = typeof n === 'number' ? n > 2 : n === 'informe';
+  if (necesitaLista && !S.aula.estudiantes.length) {
     toast('Primero agrega a tus estudiantes.');
     n = 2;
   }
@@ -188,6 +197,8 @@ function irPaso(n) {
   if (n === 2) pasoEstudiantes(cont);
   if (n === 3) pasoLlenar(cont);
   if (n === 4) pasoRevisar(cont);
+  if (n === 'informe') vistaInforme(cont);
+  if (n === 'resumen') vistaResumen(cont);
   cont.scrollTop = 0;
 }
 
@@ -206,7 +217,9 @@ async function irInicio() {
       <span class="nivel">${n.nombre} · ${esc(a.anio)}</span>
       <span class="grado">${esc(g)}${a.nivel === 'inicial' ? '' : ' grado'}${a.seccion ? ` “${esc(a.seccion)}”` : ''}</span>
       ${a.ie ? `<span class="muted small">${esc(a.ie)}</span>` : ''}
+      ${a.recibido || a.origen || a.informes ? `<span class="insignias">${a.recibido ? `<span class="insignia" title="Fichas que te entregó otro docente">Recibida${a.recibido.de ? ` · ${esc(a.recibido.de)}` : ''}</span>` : ''}${a.origen ? `<span class="insignia">Viene de ${esc(a.origen.anio)}</span>` : ''}${a.informes ? `<span class="insignia">${a.informes} informe${a.informes === 1 ? '' : 's'} pedagógico${a.informes === 1 ? '' : 's'}</span>` : ''}</span>` : ''}
       <span class="meta">${a.estudiantes} estudiante${a.estudiantes === 1 ? '' : 's'} · ${esc(fecha)}</span>
+      ${a.estudiantes && siguienteGrado(a.nivel, a.grado) ? `<button class="btn chico sec pasar" data-pasar="${esc(a.id)}" title="Crear el aula del siguiente año con los mismos estudiantes">${I.siguiente}Pasar a ${Number(a.anio) + 1 || 'siguiente año'}</button>` : ''}
       <button class="btn chico peligro borrar" data-borrar="${esc(a.id)}" title="Eliminar aula">${I.basura}</button>
     </div>`;
   }).join('');
@@ -221,7 +234,10 @@ async function irInicio() {
           <span class="chip-info">${I.usuarios}Inicial, Primaria y Secundaria</span>
         </div>
       </div>
-      <button class="btn pri grande" data-nueva>${I.mas}Nueva aula</button>
+      <div class="hero-acc">
+        <button class="btn pri grande" data-nueva>${I.mas}Nueva aula</button>
+        <button class="btn grande" data-recibidas data-tip="Si el docente del año anterior te entregó el archivo de sus fichas (.mkdocente), ábrelo aquí para ver sus fichas y el resumen de alertas del aula.">${I.abrir}Abrir fichas recibidas</button>
+      </div>
     </section>
     <div class="cab"><div><h1>Mis aulas</h1><p>Cada aula guarda su lista y sus fichas. Puedes volver cuando quieras.</p></div></div>
     <div class="aulas">
@@ -241,6 +257,9 @@ async function irInicio() {
       }
       return;
     }
+    const ps = e.target.closest('[data-pasar]');
+    if (ps) { e.stopPropagation(); return pasarSiguienteAnio(ps.dataset.pasar); }
+    if (e.target.closest('[data-recibidas]')) return abrirRecibidas();
     if (e.target.closest('[data-nueva]')) return nuevaAula();
     const ab = e.target.closest('[data-abrir]');
     if (ab) abrirAula(ab.dataset.abrir);
@@ -252,7 +271,11 @@ async function irInicio() {
 }
 
 function migrar(a) {
-  a.estudiantes = (a.estudiantes || []).map((e) => G.nuevoEstudiante(e));
+  a.estudiantes = (a.estudiantes || []).map((e) => {
+    const est = G.nuevoEstudiante(e);
+    if (est.informe) est.informe = INF.normalizarInforme(est.informe, est);
+    return est;
+  });
   if (a.encabezado === undefined) a.encabezado = true;
   return a;
 }
@@ -934,6 +957,13 @@ function pasoRevisar(cont) {
       <button class="btn" data-exp="pdf-varios"><span class="ext pdf">PDF</span><span>Un PDF por estudiante<small>En una carpeta</small></span></button>
       <button class="btn" data-exp="docx-varios"><span class="ext doc">W</span><span>Un Word por estudiante<small>En una carpeta</small></span></button>
     </section>
+    <section class="tarjeta traspaso">
+      <div class="tr-ic">${I.enviar}</div>
+      <div class="tr-txt"><b>¿Otro docente recibirá a tus estudiantes el próximo año?</b>
+        <span class="muted small">Entrégale, junto con las fichas, el archivo de traspaso. Si usa MK Docente Studio, verá tus fichas y el resumen de alertas del aula.</span></div>
+      <button class="btn" data-ir-resumen>${I.grafico}Resumen del aula</button>
+      <button class="btn" data-traspaso>${I.descarga}Guardar archivo de traspaso</button>
+    </section>
     <div class="revisar">
       <aside class="tarjeta lista-rev" id="lista-rev">${listaRevHTML()}</aside>
       <section class="tarjeta visor">
@@ -956,6 +986,8 @@ function pasoRevisar(cont) {
   cont.onclick = async (e) => {
     const ex = e.target.closest('[data-exp]');
     if (ex) return exportar(ex.dataset.exp);
+    if (e.target.closest('[data-traspaso]')) return guardarTraspaso();
+    if (e.target.closest('[data-ir-resumen]')) return irPaso('resumen');
     const mv = e.target.closest('[data-mov]');
     if (mv) {
       const i = a.estudiantes.findIndex((x) => x.id === S.actual);
@@ -1150,6 +1182,641 @@ async function exportar(modo) {
     ],
     duracion: 9000,
   });
+}
+
+// =====================================================================
+// Pasar el aula al siguiente año
+// =====================================================================
+function siguienteGrado(nivel, grado) {
+  const g = Number(grado);
+  if (nivel === 'inicial') return g < 5 ? { nivel, grado: String(g + 1) } : { nivel: 'primaria', grado: '1' };
+  if (nivel === 'primaria') return g < 6 ? { nivel, grado: String(g + 1) } : { nivel: 'secundaria', grado: '1' };
+  if (nivel === 'secundaria') return g < 5 ? { nivel, grado: String(g + 1) } : null;
+  return null;
+}
+
+// Crea (sin guardar) el aula del año siguiente con los mismos estudiantes
+function crearAulaSiguiente(ori, { seccion = ori.seccion, contacto = true } = {}) {
+  const sig = siguienteGrado(ori.nivel, ori.grado);
+  if (!sig) return null;
+  const anio = String((Number(ori.anio) || new Date().getFullYear()) + 1);
+  const nueva = G.nuevaAula({
+    nivel: sig.nivel, grado: sig.grado, seccion, anio, ie: ori.ie || '', docente: ori.docente || '',
+    formatoNombre: ori.formatoNombre, firma: !!ori.firma, encabezado: ori.encabezado !== false,
+    origen: { id: ori.id, nivel: ori.nivel, grado: String(ori.grado), seccion: ori.seccion || '', anio: ori.anio },
+  });
+  nueva.estudiantes = ori.estudiantes.map((e) => G.nuevoEstudiante({
+    id: e.id, apellidos: e.apellidos, nombres: e.nombres, sexo: e.sexo,
+    edad: /^\d+$/.test(String(e.edad ?? '').trim()) ? String(Number(e.edad) + 1) : '',
+    ...(contacto ? { hermanos: e.hermanos, lugar: e.lugar, apoderado: e.apoderado || '', celular: e.celular || '' } : {}),
+  }));
+  return nueva;
+}
+
+async function pasarSiguienteAnio(id) {
+  let ori;
+  try { ori = migrar(await api.aulas.abrir(id)); } catch (e) { return toast('No se pudo abrir el aula: ' + e.message, { error: true }); }
+  const sig = siguienteGrado(ori.nivel, ori.grado);
+  if (!sig) return toast('Los estudiantes de 5.° de secundaria egresan: no hay un grado siguiente.');
+  const anio = String((Number(ori.anio) || new Date().getFullYear()) + 1);
+  const destino = (sec) => tituloAula({ nivel: sig.nivel, grado: sig.grado, seccion: sec, anio });
+  const m = modal(`
+    <div class="modal-cab"><h2>Pasar el aula a ${esc(anio)}</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo form">
+      <p style="margin-top:0">Se creará una nueva aula con los <b>${ori.estudiantes.length} estudiantes</b> de ${esc(tituloAula(ori))}:</p>
+      <div class="pasar-destino" id="p-dest">${I.siguiente}<span>${esc(destino(ori.seccion))}</span></div>
+      <div class="fila2">
+        <div class="campo"><label for="p-sec">Sección</label><input id="p-sec" class="input" value="${esc(ori.seccion)}" maxlength="20"></div>
+        <div class="campo"><span class="lbl">&nbsp;</span><label class="switch"><input type="checkbox" id="p-contacto" checked>Copiar el contacto de los padres y el número de hermanos</label></div>
+      </div>
+      <ul class="lista-sug small">
+        <li>Las notas y lo marcado en las fichas <b>no se copian</b>: el aula nueva empieza en blanco para las fichas de ${esc(anio)}.</li>
+        <li>Las fichas de ${esc(ori.anio)} se quedan en «Mis aulas». El <b>Resumen del aula</b> de la nueva aula te mostrará sus alertas para tu primera semana de clases.</li>
+      </ul>
+    </div>
+    <div class="modal-pie"><button class="btn" data-cerrar>Cancelar</button><button class="btn pri" data-ok>${I.siguiente}Crear el aula ${esc(anio)}</button></div>`, { clase: 'medio' });
+  $('#p-sec', m.el).oninput = (e) => { $('#p-dest span', m.el).textContent = destino(e.target.value.trim()); };
+  $('[data-ok]', m.el).onclick = async () => {
+    const nueva = crearAulaSiguiente(ori, { seccion: $('#p-sec', m.el).value.trim(), contacto: $('#p-contacto', m.el).checked });
+    await api.aulas.guardar(nueva);
+    m.cerrar();
+    S.aula = nueva;
+    S.sel.clear();
+    S.actual = nueva.estudiantes[0]?.id || null;
+    irPaso('resumen');
+    toast(`Listo: se creó el aula ${anio} con ${nueva.estudiantes.length} estudiantes. Aquí tienes el resumen de sus fichas de ${ori.anio}.`, { duracion: 8000 });
+  };
+}
+
+// Aula del año anterior (de donde vienen los estudiantes)
+let cacheOrigen = null;
+async function aulaOrigen() {
+  const id = S.aula?.origen?.id;
+  if (!id) return null;
+  if (cacheOrigen?.id === id) return cacheOrigen;
+  try { cacheOrigen = migrar(await api.aulas.abrir(id)); } catch { cacheOrigen = null; }
+  return cacheOrigen;
+}
+
+// La ficha que sirve de base: la de este año si ya se llenó; si no, la del año anterior
+async function fuenteFicha(est) {
+  if (Object.keys(est.logros || {}).length || (est.rasgos || []).length) return INF.baseDesde(est, S.aula);
+  const ori = await aulaOrigen();
+  const e2 = ori?.estudiantes.find((x) => x.id === est.id);
+  return e2 ? INF.baseDesde(e2, ori) : null;
+}
+
+// =====================================================================
+// Informe pedagógico (Anexo N.° 1)
+// =====================================================================
+const conInforme = () => S.aula.estudiantes.filter((e) => e.informe);
+const estInforme = () => S.aula.estudiantes.find((e) => e.id === S.infActual && e.informe);
+
+function vistaInforme(cont) {
+  const lista = conInforme();
+  if (!estInforme()) S.infActual = lista[0]?.id || null;
+  cont.innerHTML = `<div class="pagina ancha">
+    <div class="cab"><div><h1>Informe pedagógico <span class="muted" style="font-weight:500">· Anexo N.° 1</span></h1>
+      <p>Para estudiantes en condición de discapacidad o con señales de alerta en el aprendizaje y desarrollo. La R.M. N.° 751-2026-MINEDU (num. 5.2) pide que el docente lo elabore para formular su Plan Educativo Personalizado.</p></div></div>
+    <div class="inf-marco">
+      <aside class="tarjeta inf-lista">
+        <div class="inf-lista-cab">Estudiantes con informe</div>
+        <div id="inf-lista">${listaInformesHTML()}</div>
+        <button class="btn sec" data-inf-agregar>${I.mas}Agregar estudiante</button>
+        ${lista.length > 1 ? `<div class="inf-todos"><span class="muted small">Todos los informes (${lista.length})</span>
+          <div><button class="btn chico" data-inf-exp="docx-todos"><span class="ext doc">W</span>Word</button><button class="btn chico" data-inf-exp="pdf-todos"><span class="ext pdf">PDF</span>PDF</button></div></div>` : ''}
+      </aside>
+      <section class="inf-form" id="inf-form"></section>
+    </div>
+  </div>`;
+  pintarFormInforme();
+  conectarFormInforme(cont);
+}
+
+function listaInformesHTML() {
+  const lista = conInforme();
+  if (!lista.length) return '<p class="muted small" style="margin:6px 4px 10px">Aún no hay informes. Agrega solo a los estudiantes que lo necesitan.</p>';
+  return lista.map((e) => {
+    const f = INF.faltaInforme(e.informe);
+    return `<button data-inf-est="${e.id}" class="${e.id === S.infActual ? 'on' : ''}" title="${f.length ? 'Falta: ' + esc(f.join(', ')) : 'Informe completo'}">
+      <span class="nm">${esc(G.nombreLista(e))}</span><span class="estado ${f.length ? 'falta' : ''}"></span></button>`;
+  }).join('');
+}
+
+function chipsHTML(ruta, ops, elegidos) {
+  return `<div class="chips-sel">${ops.map((o) => `<button class="chip-sel ${elegidos.includes(o.id) ? 'on' : ''}" data-inf-chip="${ruta}:${o.id}">${elegidos.includes(o.id) ? I.check : ''}${esc(o.l)}</button>`).join('')}</div>`;
+}
+function segHTML(campo, ops, valor, clase = '') {
+  return `<div class="seg ${clase}" data-inf-seg="${campo}">${ops.map((o) => `<button class="${valor === o.v ? 'on' : ''}" data-v="${o.v}">${esc(o.l)}</button>`).join('')}</div>`;
+}
+function textoAutoHTML(est, campo, filas = 3, { otra = false, ayuda = '', nota = true } = {}) {
+  const inf = est.informe;
+  const manual = typeof inf.manual[campo] === 'string';
+  const v = INF.textoInforme(est, inf, campo);
+  return `<div class="txt-auto ${manual ? 'manual' : ''}">
+    <textarea class="input" rows="${filas}" data-inf-txt="${campo}" placeholder="${esc(ayuda || 'Escribe aquí…')}">${esc(v)}</textarea>
+    <div class="txt-auto-acc">${manual
+    ? `<span class="muted small">Escrito a mano.</span><button class="btn chico fantasma" data-inf-auto="${campo}">${I.deshacer}Volver al texto automático</button>`
+    : `<span class="muted small">${v && nota ? 'Texto automático: cámbialo si quieres.' : ''}</span>${otra && v ? `<button class="btn chico fantasma" data-inf-otra="${campo}">${I.otra}Otra redacción</button>` : ''}`}</div>
+  </div>`;
+}
+
+function pintarFormInforme() {
+  const caja = $('#inf-form');
+  if (!caja) return;
+  const est = estInforme();
+  const lista = $('#inf-lista');
+  if (lista) lista.innerHTML = listaInformesHTML();
+  if (!est) {
+    caja.innerHTML = `<div class="tarjeta pad inf-vacio">
+      <div class="inf-vacio-ic">${I.doc}</div>
+      <h2>Elabora el informe pedagógico en minutos</h2>
+      <p class="muted">Marca lo que observas en el aula y el programa redacta las descripciones, las conclusiones y los ajustes razonables. Toma los datos del aula y, si ya llenaste la ficha de trayectoria, también sus fortalezas y las áreas en las que necesita apoyo.</p>
+      <p class="muted small">No es para todo el aula: solo para estudiantes con diagnóstico o con señales de alerta en su aprendizaje y desarrollo.</p>
+      <button class="btn pri grande" data-inf-agregar>${I.mas}Agregar estudiante</button>
+    </div>`;
+    return;
+  }
+  const inf = est.informe;
+  const a = S.aula;
+  const falta = INF.faltaInforme(inf);
+  const obsFilas = INF.DIMENSIONES.map((d) => d.items.map((it, i) => `<tr>
+      ${i === 0 ? `<td class="dim" rowspan="${d.items.length}">${esc(d.nombre)}</td>` : ''}
+      <td class="ind">${esc(it.t)}</td>
+      <td class="resp"><div class="seg chico" data-inf-obs="${it.id}">${INF.RESPUESTAS.map((r) => `<button class="${inf.obs[it.id] === r.v ? 'on r-' + r.v : ''}" data-v="${r.v}">${r.l}</button>`).join('')}</div></td>
+      <td class="desc">${inf.obs[it.id] ? textoAutoHTML(est, 'obs_' + it.id, 2, { otra: true, nota: false }) : '<span class="muted small">Marca una opción y se escribe la descripción.</span>'}</td>
+    </tr>`).join('')).join('');
+  const competencias = (inf.competencias || []).map((c, i) => `<tr data-comp="${i}">
+      <td><select class="input" data-comp-area>${[['', '— Área —'], ...C.AREAS_NIVEL[a.nivel].map(([id]) => [id, C.AREAS[id].nombre])].map(([id, n]) => `<option value="${id}" ${c.area === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}${c.area && !C.AREAS_NIVEL[a.nivel].some(([id]) => id === c.area) ? `<option value="${esc(c.area)}" selected>${esc(C.AREAS[c.area]?.nombre || c.area)}</option>` : ''}</select></td>
+      <td><textarea class="input" rows="3" data-comp-campo="logra" placeholder="¿Qué logra hacer?">${esc(c.logra)}</textarea></td>
+      <td><textarea class="input" rows="3" data-comp-campo="desafio" placeholder="¿En qué requiere apoyo?">${esc(c.desafio)}</textarea></td>
+      <td><button class="btn fantasma icono chico" data-comp-quitar title="Quitar fila">${I.x}</button></td>
+    </tr>`).join('');
+  caja.innerHTML = `
+    <div class="tarjeta inf-barra">
+      <div class="inf-nombre"><b>${esc(G.nombreLista(est))}</b><span class="small ${falta.length ? 'falta-txt' : 'ok-txt'}">${falta.length ? 'Falta: ' + esc(falta.join(', ')) : 'Informe completo ✓'}</span></div>
+      <span style="flex:1"></span>
+      <button class="btn chico" data-inf-ver>${I.ojo}Vista previa</button>
+      <button class="btn chico" data-inf-exp="docx-uno"><span class="ext doc">W</span>Word</button>
+      <button class="btn chico" data-inf-exp="pdf-uno"><span class="ext pdf">PDF</span>PDF</button>
+      <button class="btn chico fantasma" data-inf-quitar title="Quitar el informe de este estudiante">${I.basura}</button>
+    </div>
+
+    <div class="tarjeta pad inf-sec">
+      <h2>I. Datos informativos del estudiante</h2>
+      <div class="fila3">
+        <div class="campo"><span class="lbl">Edad</span>
+          <div class="edad-par"><input class="input num" data-inf-f="edadAnios" value="${esc(inf.edadAnios)}" inputmode="numeric" maxlength="2" placeholder="—"> años
+          <input class="input num" data-inf-f="edadMeses" value="${esc(inf.edadMeses)}" inputmode="numeric" maxlength="2" placeholder="—"> meses</div></div>
+        <div class="campo"><span class="lbl">Motivo del informe</span>
+          ${segHTML('motivo', [{ v: 'seguimiento', l: 'Seguimiento (con diagnóstico previo)' }, { v: 'deteccion', l: 'Detección de señales de alerta (sin diagnóstico)' }], inf.motivo, 'vert')}</div>
+        <div class="campo"><span class="lbl">¿Cuenta con diagnóstico o certificado?</span>
+          ${segHTML('diagnostico', [{ v: 'si', l: 'Sí' }, { v: 'no', l: 'No' }, { v: 'proceso', l: 'En proceso' }], inf.diagnostico)}
+          ${inf.diagnostico === 'si' ? `<input class="input" style="margin-top:6px" data-inf-f="diagnosticoDetalle" value="${esc(inf.diagnosticoDetalle)}" maxlength="120" placeholder="Especificar (tal como figura en el certificado)">` : ''}</div>
+      </div>
+      <div class="ayuda">El nivel, el grado, la sección y el docente se toman de «Tu aula».${a.docente ? '' : ' <b>Escribe tu nombre en «Tu aula»</b> para que salga como docente responsable.'}</div>
+    </div>
+
+    <div class="tarjeta pad inf-sec">
+      <h2>II. Recojo y análisis de la información</h2>
+      <h3>2.1 Fortalezas, intereses y estilo de aprendizaje</h3>
+      <div class="campo"><span class="lbl">Aprende mejor de forma</span>${chipsHTML('estilo', INF.ESTILOS, inf.estilo)}</div>
+      ${textoAutoHTML(est, 'fortalezas', 3)}
+      ${inf.base ? `<div class="ayuda">Las fortalezas vienen de la ficha de trayectoria ${esc(inf.base.anio || '')}.</div>` : ''}
+
+      <h3>Observación por dimensiones <span class="muted small" style="font-weight:500">· Marca lo que observas de manera persistente en el aula</span></h3>
+      <div class="obs-acc"><span class="muted small">Rápido:</span>
+        <button class="btn chico" data-inf-todos="S">Sí a todos</button><button class="btn chico" data-inf-todos="AV">A veces a todos</button>
+        <span class="muted small">y luego cambia solo los que son distintos.</span></div>
+      <div class="marco-tabla"><table class="obs-tabla">
+        <thead><tr><th style="width:130px">Dimensión</th><th>Indicador observable en el aula</th><th style="width:196px">Lo observado</th><th style="width:36%">Descripción concreta (¿qué hace y cómo lo hace?)</th></tr></thead>
+        <tbody>${obsFilas}</tbody></table></div>
+
+      <h3>2.2 Barreras educativas del entorno <span class="muted small" style="font-weight:500">· Marca las que limitan su aprendizaje y participación</span></h3>
+      ${INF.TIPOS_BARRERA.map((t) => `<div class="bar-fila">
+        <div class="bar-tit"><b>${esc(t.nombre)}</b></div>
+        ${chipsHTML('bar.' + t.id, t.ops, inf.barreras[t.id])}
+        ${inf.barreras[t.id].length ? textoAutoHTML(est, 'bar_' + t.id, 2) : ''}
+      </div>`).join('')}
+
+      <h3>Contexto familiar</h3>
+      <div class="fila2">
+        <div class="campo"><span class="lbl">Expectativas de la familia</span>${segHTML('expectativas', INF.EXPECTATIVAS, inf.expectativas)}</div>
+        <div class="campo"><span class="lbl">Participa en la I.E.</span>${segHTML('participacion', INF.PARTICIPACION, inf.participacion)}</div>
+      </div>
+      <div class="campo"><span class="lbl">Redes de apoyo</span>${chipsHTML('redes', INF.REDES, inf.redes)}</div>
+      ${textoAutoHTML(est, 'familia', 2, { ayuda: 'Marca arriba las opciones o escribe aquí.' })}
+
+      <h3>2.3 Nivel de desarrollo de las competencias</h3>
+      <p class="muted small" style="margin:0 0 8px">Las competencias en las que presenta mayores desafíos.${inf.base ? ' Se sugieren las áreas con C y B de su ficha de trayectoria.' : ''}</p>
+      ${competencias ? `<div class="marco-tabla"><table class="comp-tabla"><thead><tr><th style="width:190px">Área</th><th>Nivel de avance actual (¿Qué logra hacer?)</th><th>Desafíos identificados (¿En qué requiere apoyo?)</th><th style="width:40px"></th></tr></thead><tbody>${competencias}</tbody></table></div>` : ''}
+      <div class="fila-btns" style="margin-top:8px"><button class="btn chico" data-comp-agregar>${I.mas}Agregar fila</button><button class="btn chico" data-comp-sugerir>${I.otra}Sugerir desde la ficha de trayectoria</button></div>
+    </div>
+
+    <div class="tarjeta pad inf-sec">
+      <h2>III. Conclusiones pedagógicas</h2>
+      ${textoAutoHTML(est, 'conclusiones', 4)}
+    </div>
+
+    <div class="tarjeta pad inf-sec">
+      <h2>IV. Recomendaciones y acciones inmediatas</h2>
+      <h3>4.1 Ajustes razonables inmediatos en el aula</h3>
+      <div class="obs-acc"><button class="btn chico" data-inf-sugerir-aj>${I.rayo}Sugerir según lo observado</button><span class="muted small">Agrega los ajustes que corresponden a los indicadores marcados con «A veces» o «No».</span></div>
+      ${INF.AJUSTES.map((g) => `<div class="bar-fila">
+        <div class="bar-tit"><b>${esc(g.nombre)}</b></div>
+        ${chipsHTML('aj.' + g.id, g.ops, inf.ajustes[g.id])}
+        ${inf.ajustes[g.id].length || typeof inf.manual['aj_' + g.id] === 'string' ? textoAutoHTML(est, 'aj_' + g.id, 2) : ''}
+      </div>`).join('')}
+
+      <h3>4.2 Derivación y articulación institucional</h3>
+      <div class="fila2">
+        <div class="campo"><span class="lbl">Elaboración de Plan Educativo Personalizado (PEP)</span>
+          ${segHTML('pep', [{ v: 'si', l: 'Sí requiere' }, { v: 'dua', l: 'Requiere seguimiento con ajustes DUA' }], inf.pep)}</div>
+        <div class="campo"><label>Fecha programada de inicio del PEP</label><input type="date" class="input" data-inf-f="fechaPep" value="${esc(inf.fechaPep)}" style="max-width:200px"></div>
+      </div>
+      <div class="campo"><span class="lbl">Orientación a la familia / Derivación externa (de ser necesario)</span>${chipsHTML('derivacion', INF.DERIVACION, inf.derivacion)}</div>
+      <div class="campo"><span class="lbl">Compromisos asumidos con la familia</span>${chipsHTML('compromisos', INF.COMPROMISOS, inf.compromisos)}</div>
+      ${inf.compromisos.length || typeof inf.manual.compromisos === 'string' ? textoAutoHTML(est, 'compromisos', 2) : ''}
+      <div class="campo" style="margin-top:10px"><label>Fecha de elaboración</label><input type="date" class="input" data-inf-f="fecha" value="${esc(inf.fecha)}" style="max-width:200px"></div>
+    </div>
+    <div class="pie-paso"><span></span><div class="fila-btns">
+      <button class="btn" data-inf-ver>${I.ojo}Vista previa</button>
+      <button class="btn" data-inf-exp="docx-uno"><span class="ext doc">W</span>Descargar Word</button>
+      <button class="btn pri" data-inf-exp="pdf-uno"><span class="ext pdf">PDF</span>Descargar PDF</button></div></div>`;
+  requestAnimationFrame(() => ajustarAlturas(caja));
+}
+
+// Los cuadros de texto crecen con su contenido (sin barras de desplazamiento)
+function ajustarAltura(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = `${ta.scrollHeight + 2}px`;
+}
+function ajustarAlturas(caja) {
+  $$('textarea', caja).forEach(ajustarAltura);
+}
+
+function repintarInforme() {
+  const c = $('#contenido');
+  const st = c.scrollTop;
+  pintarFormInforme();
+  c.scrollTop = st;
+  const n = conInforme().length;
+  const cuenta = $('.pasos [data-paso="informe"]');
+  if (cuenta) cuenta.innerHTML = `${I.doc}Informe pedagógico${n ? `<span class="cuenta">${n}</span>` : ''}`;
+}
+
+async function agregarInforme(est) {
+  const base = await fuenteFicha(est);
+  est.informe = INF.nuevoInforme(est, base);
+  S.infActual = est.id;
+  guardar();
+}
+
+function elegirEstudianteInforme() {
+  const libres = S.aula.estudiantes.filter((e) => !e.informe);
+  if (!libres.length) return toast('Todos los estudiantes de esta aula ya tienen informe.');
+  const m = modal(`
+    <div class="modal-cab"><h2>¿Para qué estudiante es el informe?</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo">
+      <input class="input" id="inf-buscar" placeholder="Buscar estudiante…" style="margin-bottom:10px">
+      <div class="lista-elegir" id="inf-elegir">${libres.map((e) => `<button data-elegir="${e.id}"><span>${esc(G.nombreLista(e))}</span>${RES.alertasDe(e, S.aula).length ? `<span class="muted small">${esc(RES.alertasDe(e, S.aula).slice(0, 2).map((x) => x.txt).join(' · '))}</span>` : ''}</button>`).join('')}</div>
+    </div>
+    <div class="modal-pie"><span class="izq small muted">Solo para estudiantes con diagnóstico o señales de alerta.</span><button class="btn" data-cerrar>Cancelar</button></div>`, { clase: 'medio' });
+  const b = $('#inf-buscar', m.el);
+  setTimeout(() => b.focus(), 30);
+  b.oninput = () => {
+    const q = b.value.trim().toLowerCase();
+    $$('[data-elegir]', m.el).forEach((x) => { x.style.display = x.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+  };
+  m.el.addEventListener('click', async (e) => {
+    const x = e.target.closest('[data-elegir]');
+    if (!x) return;
+    const est = S.aula.estudiantes.find((y) => y.id === x.dataset.elegir);
+    m.cerrar();
+    await agregarInforme(est);
+    vistaInforme($('#contenido'));
+    toast('Informe creado. Marca lo observado y el programa redacta el resto.');
+  });
+}
+
+function conectarFormInforme(cont) {
+  const inf = () => estInforme()?.informe;
+  cont.oninput = (e) => {
+    if (e.target.matches('textarea')) ajustarAltura(e.target);
+    const f = e.target.dataset.infF;
+    const i = inf();
+    if (f && i) {
+      let v = e.target.value;
+      if (f === 'edadAnios' || f === 'edadMeses') { v = v.replace(/\D/g, '').slice(0, 2); e.target.value = v; }
+      i[f] = v;
+      return guardar();
+    }
+    const t = e.target.dataset.infTxt;
+    if (t && i) {
+      i.manual[t] = e.target.value;
+      const caja = e.target.closest('.txt-auto');
+      if (caja && !caja.classList.contains('manual')) {
+        caja.classList.add('manual');
+        $('.txt-auto-acc', caja).innerHTML = `<span class="muted small">Escrito a mano.</span><button class="btn chico fantasma" data-inf-auto="${t}">${I.deshacer}Volver al texto automático</button>`;
+      }
+      return guardar();
+    }
+    const cc = e.target.dataset.compCampo;
+    if (cc && i) {
+      i.competencias[Number(e.target.closest('[data-comp]').dataset.comp)][cc] = e.target.value;
+      return guardar();
+    }
+  };
+  cont.onchange = (e) => {
+    const i = inf();
+    if (!i) return;
+    if (e.target.matches('[data-comp-area]')) {
+      i.competencias[Number(e.target.closest('[data-comp]').dataset.comp)].area = e.target.value;
+      guardar();
+    }
+    if (e.target.type === 'date' && e.target.dataset.infF) { i[e.target.dataset.infF] = e.target.value; guardar(); }
+  };
+  cont.onclick = async (e) => {
+    if (e.target.closest('[data-inf-agregar]')) return elegirEstudianteInforme();
+    const ex = e.target.closest('[data-inf-exp]');
+    if (ex) return exportarInformes(ex.dataset.infExp);
+    const le = e.target.closest('[data-inf-est]');
+    if (le) { S.infActual = le.dataset.infEst; $('#contenido').scrollTop = 0; return pintarFormInforme(); }
+    const est = estInforme();
+    const i = est?.informe;
+    if (!i) return;
+    if (e.target.closest('[data-inf-ver]')) return verInforme();
+    if (e.target.closest('[data-inf-quitar]')) {
+      if (await confirmar('¿Quitar el informe pedagógico?', `Se borrará lo que llenaste en el informe de ${G.nombreLista(est)}. Su ficha de trayectoria no cambia.`, 'Quitar informe', true)) {
+        delete est.informe;
+        S.infActual = null;
+        guardar();
+        vistaInforme($('#contenido'));
+      }
+      return;
+    }
+    const sg = e.target.closest('[data-inf-seg] button');
+    if (sg) {
+      const campo = sg.parentElement.dataset.infSeg;
+      i[campo] = i[campo] === sg.dataset.v ? '' : sg.dataset.v;
+      guardar(); return repintarInforme();
+    }
+    const ob = e.target.closest('[data-inf-obs] button');
+    if (ob) {
+      const id = ob.parentElement.dataset.infObs;
+      if (i.obs[id] === ob.dataset.v) delete i.obs[id]; else i.obs[id] = ob.dataset.v;
+      delete i.manual['obs_' + id];
+      guardar(); return repintarInforme();
+    }
+    const ch = e.target.closest('[data-inf-chip]');
+    if (ch) {
+      const [ruta, id] = ch.dataset.infChip.split(':');
+      const [g, sub] = ruta.split('.');
+      const obj = g === 'bar' ? i.barreras : g === 'aj' ? i.ajustes : i;
+      const k = sub || g;
+      let l = obj[k] || [];
+      if (l.includes(id)) l = l.filter((x) => x !== id);
+      else if (k === 'derivacion') l = id === 'no' ? ['no'] : l.filter((x) => x !== 'no').concat(id);
+      else l = l.concat(id);
+      obj[k] = l;
+      guardar(); return repintarInforme();
+    }
+    const au = e.target.closest('[data-inf-auto]');
+    if (au) { delete i.manual[au.dataset.infAuto]; guardar(); return repintarInforme(); }
+    const ot = e.target.closest('[data-inf-otra]');
+    if (ot) {
+      const c = ot.dataset.infOtra;
+      i.var[c] = (i.var[c] || 0) + 1;
+      delete i.manual[c];
+      guardar(); return repintarInforme();
+    }
+    const td = e.target.closest('[data-inf-todos]');
+    if (td) {
+      INF.INDICADORES.forEach((x) => { i.obs[x.id] = td.dataset.infTodos; delete i.manual['obs_' + x.id]; });
+      guardar(); return repintarInforme();
+    }
+    if (e.target.closest('[data-inf-sugerir-aj]')) {
+      const n = INF.sugerirAjustes(i);
+      guardar(); repintarInforme();
+      return toast(n ? `Se agregaron ${n} ajuste${n === 1 ? '' : 's'} según lo observado.` : 'Marca primero la observación por dimensiones: se sugieren ajustes para lo marcado con «A veces» o «No».');
+    }
+    if (e.target.closest('[data-comp-agregar]')) {
+      i.competencias.push({ area: '', logra: '', desafio: '' });
+      guardar(); return repintarInforme();
+    }
+    const cq = e.target.closest('[data-comp-quitar]');
+    if (cq) {
+      i.competencias.splice(Number(cq.closest('[data-comp]').dataset.comp), 1);
+      guardar(); return repintarInforme();
+    }
+    if (e.target.closest('[data-comp-sugerir]')) {
+      const base = await fuenteFicha(est);
+      if (!base || !Object.keys(base.logros).length) return toast('No hay notas en la ficha de trayectoria de este estudiante para sugerir las competencias.');
+      if (i.competencias.some((c) => c.logra || c.desafio) && !(await confirmar('¿Reemplazar las filas?', 'Se cambiarán las filas de competencias por las sugeridas desde su ficha de trayectoria (áreas con C y B).', 'Reemplazar'))) return;
+      i.base = base;
+      i.competencias = INF.sugerirCompetencias(est, base);
+      guardar(); repintarInforme();
+      return toast(i.competencias.length ? `Se sugirieron ${i.competencias.length} competencia${i.competencias.length === 1 ? '' : 's'}.` : 'Su ficha no tiene áreas con C ni B.');
+    }
+  };
+}
+
+function verInforme() {
+  const est = estInforme();
+  if (!est) return;
+  const m = modal(`
+    <div class="modal-cab"><h2>Vista previa · ${esc(G.nombreLista(est))}</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo vista-doc"><div class="papel-doc"><style>${MODELO_CSS}</style>${modeloHTML(INF.modeloInforme(est, S.aula))}</div></div>
+    <div class="modal-pie"><span class="izq small muted">Así saldrá en PDF y en Word. Para cambiar algo, cierra la vista previa y edita el formulario.</span>
+      <button class="btn" data-exp-v="docx-uno"><span class="ext doc">W</span>Word</button><button class="btn" data-exp-v="pdf-uno"><span class="ext pdf">PDF</span>PDF</button><button class="btn pri" data-cerrar>Cerrar</button></div>`, { clase: 'ancho doc-modal' });
+  m.el.addEventListener('click', (e) => {
+    const x = e.target.closest('[data-exp-v]');
+    if (x) { m.cerrar(); exportarInformes(x.dataset.expV); }
+  });
+}
+
+function aviso(r, txt) {
+  if (!r || r.cancelado) return;
+  toast(txt, { acciones: [['Abrir', () => api.shell.abrir(r.ruta)], ['Ver en carpeta', () => api.shell.mostrar(r.ruta)]], duracion: 9000 });
+}
+
+async function exportarInformes(modo) {
+  await guardarYa();
+  const todos = modo.endsWith('-todos');
+  const lista = todos ? conInforme() : [estInforme()].filter(Boolean);
+  if (!lista.length) return;
+  const modelos = lista.map((e) => INF.modeloInforme(e, S.aula));
+  const nombre = todos ? `Informes pedagógicos ${S.aula.anio} - ${tituloArchivo(S.aula)}` : `Informe pedagógico - ${G.nombreLista(lista[0]).replace(/,/g, '')}`;
+  const espera = modalEspera('Preparando el informe…');
+  let r;
+  try {
+    r = modo.startsWith('pdf')
+      ? await api.exportar.pdf({ html: documentoModelo(modelos, 'Informe pedagógico'), nombre })
+      : await api.exportar.modeloDocx({ modelos, nombre, titulo: 'Informe pedagógico' });
+  } catch (e) {
+    espera.cerrar();
+    return toast('No se pudo guardar: ' + (e.message || e), { error: true });
+  }
+  espera.cerrar();
+  aviso(r, todos ? `Se guardaron los ${lista.length} informes.` : 'Informe guardado.');
+}
+
+function tituloArchivo(a) {
+  const n = C.NIVELES[a.nivel];
+  return `${n.nombre} ${a.nivel === 'inicial' ? `${a.grado} años` : `${a.grado} grado`}${a.seccion ? ' ' + a.seccion : ''}`;
+}
+
+// =====================================================================
+// Resumen del aula
+// =====================================================================
+async function vistaResumen(cont) {
+  const a = S.aula;
+  let fuente = RES.tieneFichas(a) ? a : null;
+  let desdeOrigen = false;
+  if (!fuente && a.origen?.id) {
+    const ori = await aulaOrigen();
+    if (ori && RES.tieneFichas(ori)) { fuente = ori; desdeOrigen = true; }
+  }
+  if (S.paso !== 'resumen' || S.aula !== a) return; // el docente ya cambió de vista
+  if (!fuente) {
+    cont.innerHTML = `<div class="pagina"><div class="tarjeta pad inf-vacio">
+      <div class="inf-vacio-ic">${I.grafico}</div>
+      <h2>Aún no hay fichas para resumir</h2>
+      <p class="muted">El resumen junta en una sola hoja las alertas de las fichas de trayectoria: estudiantes en inicio, lectura, conducta, asistencia, familia y barreras. Sirve para la primera semana de clases y para planificar.</p>
+      <div class="fila-btns" style="justify-content:center">
+        ${a.estudiantes.length ? `<button class="btn pri" data-res-llenar>${I.rayo}Llenar las fichas de esta aula</button>` : ''}
+        <button class="btn" data-recibidas>${I.abrir}Abrir fichas recibidas</button></div>
+      <p class="muted small" style="margin-top:12px">Si tus estudiantes vienen de otra aula de este programa, usa «Pasar a ${Number(a.anio) || 'siguiente año'}» desde «Mis aulas» en el aula del año anterior.</p>
+    </div></div>`;
+    cont.onclick = (e) => {
+      if (e.target.closest('[data-res-llenar]')) irPaso(3);
+      if (e.target.closest('[data-recibidas]')) abrirRecibidas();
+    };
+    return;
+  }
+  const r = RES.calcularResumen(fuente);
+  const irreg = new Set([...r.asistencia, ...r.tardanzas]).size;
+  const cifra = (n, t, alerta) => `<div class="cifra ${alerta && n ? 'alerta' : ''}"><b>${n}</b><span>${t}</span></div>`;
+  cont.innerHTML = `<div class="pagina">
+    <div class="cab"><div><h1>Resumen del aula</h1>
+      <p>${desdeOrigen
+    ? `Alertas de las fichas de trayectoria ${esc(fuente.anio)} (${esc(tituloAula(fuente))}) para tu primera semana de clases.`
+    : 'Las alertas de las fichas de este año en una sola hoja. Entrégala junto con las fichas o úsala para planificar.'}</p></div>
+      <div class="fila-btns"><button class="btn" data-res-exp="docx"><span class="ext doc">W</span>Word</button><button class="btn pri" data-res-exp="pdf"><span class="ext pdf">PDF</span>Descargar PDF</button></div></div>
+    <div class="res-cifras">
+      ${cifra(r.total, 'estudiantes')}
+      ${cifra(r.prioridad.length, 'con alguna alerta', true)}
+      ${cifra(r.algunaC.length, 'con un área en inicio (C)', true)}
+      ${cifra(r.lecturaBaja.length, a.nivel === 'inicial' ? 'con comprensión en proceso o inicio' : 'en lectura literal o menos', true)}
+      ${cifra(r.conductaBaja.length, 'con conducta menor a 11', true)}
+      ${cifra(irreg, 'con asistencia o puntualidad irregular', true)}
+      ${cifra(r.conBarreras.length, 'con barreras educativas', true)}
+    </div>
+    <div class="papel-marco res-papel"><div class="papel-doc"><style>${MODELO_CSS}</style>${modeloHTML(RES.modeloResumen(fuente))}</div></div>
+  </div>`;
+  cont.onclick = (e) => {
+    const x = e.target.closest('[data-res-exp]');
+    if (x) exportarResumen(fuente, x.dataset.resExp);
+  };
+}
+
+async function exportarResumen(fuente, formato) {
+  await guardarYa();
+  const modelo = RES.modeloResumen(fuente);
+  const nombre = `Resumen del aula ${fuente.anio} - ${tituloArchivo(fuente)}`;
+  const espera = modalEspera('Preparando el resumen…');
+  let r;
+  try {
+    r = formato === 'pdf'
+      ? await api.exportar.pdf({ html: documentoModelo([modelo], 'Resumen del aula'), nombre })
+      : await api.exportar.modeloDocx({ modelos: [modelo], nombre, titulo: 'Resumen del aula' });
+  } catch (e) {
+    espera.cerrar();
+    return toast('No se pudo guardar: ' + (e.message || e), { error: true });
+  }
+  espera.cerrar();
+  aviso(r, 'Resumen guardado.');
+}
+
+// =====================================================================
+// Archivo de traspaso (.mkdocente): para el docente del siguiente año
+// =====================================================================
+const FORMATO_TRASPASO = 'mk-docente-studio/aula';
+function datosTraspaso(aula) {
+  return { formato: FORMATO_TRASPASO, version: 1, app: S.info.version || '', exportado: new Date().toISOString(), aula };
+}
+async function guardarTraspaso() {
+  await guardarYa();
+  const a = S.aula;
+  const r = await api.aulas.exportarArchivo({ datos: datosTraspaso(a), nombre: `Fichas ${a.anio} - ${tituloArchivo(a)}` });
+  if (!r || r.cancelado) return;
+  toast('Archivo guardado. Entrégalo al docente que recibirá a tus estudiantes (por USB, WhatsApp o correo).', { acciones: [['Ver en carpeta', () => api.shell.mostrar(r.ruta)]], duracion: 9000 });
+}
+
+const texto = (v, max = 300) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, max) : '');
+const deLista = (v, ids) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string' && ids.includes(x)) : []);
+const deMapa = (v, valido, max = 2000) => {
+  const o = {};
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const [k, x] of Object.entries(v).slice(0, 100)) if (valido(k, x)) o[String(k).slice(0, 60)] = typeof x === 'string' ? x.slice(0, max) : x;
+  return o;
+};
+function limpiarEstudiante(e) {
+  const T = (k, max) => texto(e[k], max);
+  const frec = (k) => (['S', 'O', 'C'].includes(e[k]) ? e[k] : '');
+  const est = G.nuevoEstudiante({
+    id: /^[a-z0-9]{4,30}$/i.test(String(e.id || '')) ? String(e.id) : undefined,
+    apellidos: T('apellidos', 120), nombres: T('nombres', 120), sexo: ['M', 'F'].includes(e.sexo) ? e.sexo : '',
+    edad: T('edad', 3), hermanos: T('hermanos', 3), lugar: T('lugar', 3),
+    viveCon: { madre: !!e.viveCon?.madre, padre: !!e.viveCon?.padre, otro: !!e.viveCon?.otro },
+    participa: frec('participa'), comunicacion: frec('comunicacion'), apoyo: frec('apoyo'),
+    situacion: ['AC', 'C', 'N'].includes(e.situacion) ? e.situacion : '',
+    obs: deMapa(e.obs, (k, x) => typeof x === 'string'),
+    logros: deMapa(e.logros, (k, x) => C.AREAS[k] && C.LOGRO_NUM[x]),
+    asistencia: frec('asistencia'), puntualidad: frec('puntualidad'), justifica: frec('justifica'),
+    conducta: T('conducta', 3), relacion: ['MB', 'B', 'R', 'D'].includes(e.relacion) ? e.relacion : '',
+    rasgos: deLista(e.rasgos, C.RASGOS.map((x) => x.id)), necesidades: deLista(e.necesidades, C.NECESIDADES.map((x) => x.id)),
+    barreras: deLista(e.barreras, C.BARRERAS.map((x) => x.id)),
+    lectora: C.LECTORA.some((x) => x.v === e.lectora) ? e.lectora : '',
+    apoderado: T('apoderado', 120), celular: T('celular', 15), faltas: T('faltas', 3), tardanzas: T('tardanzas', 3),
+    manual: deMapa(e.manual, (k, x) => typeof x === 'string'),
+    var: deMapa(e.var, (k, x) => Number.isInteger(x) && x >= 0 && x < 1000),
+  });
+  if (e.informe && typeof e.informe === 'object') est.informe = INF.normalizarInforme(e.informe, est);
+  return est;
+}
+// Convierte el contenido de un archivo de traspaso en un aula nueva (sin guardar)
+function importarDatos(d, archivo = '') {
+  const a = d && d.formato === FORMATO_TRASPASO && d.aula && typeof d.aula === 'object' ? d.aula : null;
+  if (!a || !C.NIVELES[a.nivel] || !Array.isArray(a.estudiantes)) return null;
+  const grados = C.NIVELES[a.nivel].grados.map((g) => g.id);
+  const areas = deLista(a.areas, C.AREAS_NIVEL[a.nivel].map(([id]) => id));
+  const aula = G.nuevaAula({
+    nivel: a.nivel,
+    grado: grados.includes(String(a.grado)) ? String(a.grado) : grados[0],
+    seccion: texto(a.seccion, 20), anio: texto(a.anio, 4).replace(/\D/g, '') || String(new Date().getFullYear() - 1),
+    ie: texto(a.ie, 150), docente: texto(a.docente, 120),
+    ...(areas.length ? { areas } : {}),
+    conductaEscala: a.conductaEscala === 'literal' ? 'literal' : 'numerica',
+    formatoNombre: a.formatoNombre === 'apellidos' ? 'apellidos' : 'nombres',
+    firma: !!a.firma, encabezado: a.encabezado !== false,
+    recibido: { de: texto(a.docente, 120), fecha: new Date().toISOString(), archivo: texto(archivo, 200) },
+  });
+  aula.estudiantes = a.estudiantes.slice(0, 300).filter((e) => e && typeof e === 'object').map(limpiarEstudiante);
+  return aula;
+}
+async function abrirRecibidas(ruta) {
+  const r = await api.aulas.importarArchivo(ruta ? { ruta } : {});
+  if (!r || r.cancelado) return;
+  if (r.error) return toast(r.error, { error: true });
+  const aula = importarDatos(r.datos, r.nombre);
+  if (!aula) return toast('Este archivo no tiene fichas de MK Docente Studio.', { error: true });
+  await api.aulas.guardar(aula);
+  S.aula = aula;
+  S.sel.clear();
+  S.actual = aula.estudiantes[0]?.id || null;
+  irPaso('resumen');
+  const sig = siguienteGrado(aula.nivel, aula.grado);
+  toast(`Se abrieron las fichas de ${tituloAula(aula)}${aula.recibido.de ? `, de ${aula.recibido.de}` : ''}.${sig ? ` Para trabajar con estos estudiantes en ${Number(aula.anio) + 1}, usa «Pasar a ${Number(aula.anio) + 1}» en «Mis aulas».` : ''}`, { duracion: 10000 });
 }
 
 // =====================================================================
@@ -1476,6 +2143,7 @@ document.addEventListener('mouseover', (e) => {
 document.addEventListener('scroll', ocultarTip, true);
 
 // Para pruebas automáticas
-window.__mk = { S, irPaso, abrirAula, irInicio, aplicarPerfil, revisarImportacion, fichasPara, documentoPDF, G, Imp, guardarYa, abrirCompartir, abrirCafe, mostrarTip, avisoGratuito };
+window.__mk = { S, irPaso, abrirAula, irInicio, aplicarPerfil, revisarImportacion, fichasPara, documentoPDF, G, Imp, guardarYa, abrirCompartir, abrirCafe, mostrarTip, avisoGratuito,
+  INF, RES, documentoModelo, agregarInforme, crearAulaSiguiente, datosTraspaso, importarDatos, pintarFormInforme, abrirRecibidas, pasarSiguienteAnio, verInforme };
 
 iniciar();

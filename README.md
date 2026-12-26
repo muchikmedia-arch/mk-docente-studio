@@ -30,6 +30,11 @@ El programa avisa cuando hay una versión nueva y se actualiza solo. Tus aulas n
 - Descarga en **PDF o Word**: todas las fichas en un archivo o una por estudiante en una carpeta.
 - Datos opcionales que pide la norma y no tienen espacio en el Anexo 3: nivel de comprensión lectora,
   contacto de los padres y número de faltas y tardanzas.
+- **Informe pedagógico (Anexo N.° 1)** para estudiantes con discapacidad o señales de alerta: marcas lo observado
+  y el programa redacta descripciones, conclusiones y ajustes razonables.
+- **Resumen del aula** con las alertas de todas las fichas, para planificar la primera semana de clases.
+- **Pasar el aula al nuevo año** con los mismos estudiantes, y **archivo de traspaso** para entregar tus fichas
+  e informes al docente que recibe a tus estudiantes.
 - Funciona **sin internet**. Los datos se guardan solo en la PC, en `Documentos\MK Docente Studio\Fichas de trayectoria`.
   Solo se conecta a internet para buscar actualizaciones.
 
@@ -39,6 +44,11 @@ Hecho por **Muchik Media | Apps** — Trujillo, Perú · www.muchikmedia.com
 o por WhatsApp al **916 283 868**.
 
 ## Novedades
+
+**1.2.0**
+- Informe pedagógico (Anexo N.° 1) en Word o PDF, con el formato del anexo.
+- Resumen del aula: estudiantes con atención prioritaria, logros por área, lectura, conducta, asistencia y barreras.
+- Pasar el aula al nuevo año y archivo de traspaso para el docente que recibe a tus estudiantes.
 
 **1.1.3**
 - Aviso al abrir el programa: es gratuito, nadie está autorizado a venderlo y cómo denunciar a quien lo venda.
