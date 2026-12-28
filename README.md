@@ -1,7 +1,8 @@
 # MK Docente Studio
 
-Programa gratuito para Windows que llena de forma masiva la **Ficha de Trayectoria Educativa del Estudiante**
-(Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU), para Inicial, Primaria y Secundaria.
+Programa gratuito para Windows con herramientas para el docente según la R.M. N.° 751-2026-MINEDU (año escolar 2027),
+para Inicial, Primaria y Secundaria: **fichas de trayectoria** (Anexo N.° 3) e **informes pedagógicos** (Anexo N.° 1)
+de todo el aula en minutos, **registro de notas** de 0 a 20 con **informe de progreso**, **incidencias** y **calendario 2027**.
 
 ## Descargar
 
@@ -18,7 +19,7 @@ Programa gratuito para Windows que llena de forma masiva la **Ficha de Trayector
 
 El programa avisa cuando hay una versión nueva y se actualiza solo. Tus aulas no se pierden al actualizar.
 
-📘 **[Guía rápida de uso (PDF)](https://github.com/muchikmedia-arch/mk-docente-studio/raw/main/docs/Guia-rapida-MK-Docente-Studio.pdf)**: cómo instalarlo y llenar las fichas paso a paso.
+📘 **[Guía rápida de uso (PDF)](https://github.com/muchikmedia-arch/mk-docente-studio/raw/main/docs/Guia-rapida-MK-Docente-Studio.pdf)**: cómo instalarlo y usar cada herramienta paso a paso.
 
 ## Qué hace
 
@@ -35,6 +36,12 @@ El programa avisa cuando hay una versión nueva y se actualiza solo. Tus aulas n
 - **Resumen del aula** con las alertas de todas las fichas, para planificar la primera semana de clases.
 - **Pasar el aula al nuevo año** con los mismos estudiantes, y **archivo de traspaso** para entregar tus fichas
   e informes al docente que recibe a tus estudiantes.
+- **Registro de notas**: notas de 0 a 20 desde el 2.° grado (niveles AD, A, B, C en Inicial y 1.er grado), promedio
+  automático, conducta, asistencia, registro auxiliar y consolidado. **Informe de progreso** por periodo y final del año,
+  con recomendaciones pedagógicas.
+- **Incidencias y conducta** según los Lineamientos para la gestión de la disciplina escolar (D.S. N.° 021-2026-MINEDU):
+  acta, comunicado a la familia y avisos cuando un estudiante acumula faltas.
+- **Calendario 2027**: bimestres o trimestres, feriados nacionales y regionales, días lectivos y calendario cívico.
 - Funciona **sin internet**. Los datos se guardan solo en la PC, en `Documentos\MK Docente Studio\Fichas de trayectoria`.
   Solo se conecta a internet para buscar actualizaciones.
 
@@ -44,6 +51,12 @@ Hecho por **Muchik Media | Apps** — Trujillo, Perú · www.muchikmedia.com
 o por WhatsApp al **916 283 868**.
 
 ## Novedades
+
+**1.3.0**
+- Pantalla de inicio con todas las herramientas y nueva barra de secciones dentro del aula.
+- Registro de notas de 0 a 20 con informe de progreso, registro auxiliar y consolidado.
+- Registro de incidencias con acta y comunicado a la familia.
+- Calendario del año escolar 2027.
 
 **1.2.0**
 - Informe pedagógico (Anexo N.° 1) en Word o PDF, con el formato del anexo.

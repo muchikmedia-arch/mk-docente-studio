@@ -1,4 +1,4 @@
-// MK Docente Studio — interfaz principal (módulo Ficha de Trayectoria)
+// MK Docente Studio — interfaz principal
 import * as G from './generator.js';
 import * as C from './curriculo.js';
 import * as Imp from './importer.js';
@@ -7,6 +7,12 @@ import { I, LOGO } from './iconos.js';
 import * as INF from './informe.js';
 import * as RES from './resumen.js';
 import { modeloHTML, documentoModelo, MODELO_CSS } from './modelo.js';
+import * as CAL from './calendario.js';
+import * as RG from './registro.js';
+import * as INC from './incidencias.js';
+import { vistaCalendario } from './vista-calendario.js';
+import { vistaNotas, vistaConducta, vistaProgreso } from './vista-registro.js';
+import { vistaIncidencias } from './vista-incidencias.js';
 
 const api = window.api;
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -25,6 +31,7 @@ const S = {
   zoom: 0.9,
   update: null,
   infActual: null,
+  ultimo: {},
 };
 
 // Etiquetas cortas para la grilla
@@ -36,7 +43,7 @@ const SEXO_LETRA = (s) => (s === 'F' ? 'M' : s === 'M' ? 'H' : '?');
 
 // Enlace para compartir el programa (página de descarga)
 const ENLACE_DESCARGA = 'https://github.com/muchikmedia-arch/mk-docente-studio#descargar';
-const MENSAJE_COMPARTIR = 'Hola colega 👋 Te comparto MK Docente Studio, un programa gratuito para Windows que llena las Fichas de Trayectoria Educativa (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU) de todo el aula en minutos y las descarga en Word o PDF. Carga la lista desde Excel, Word o el SIAGIE y funciona sin internet. Es totalmente gratis: si alguien te lo quiere vender, no lo compres. Descárgalo aquí:';
+const MENSAJE_COMPARTIR = 'Hola colega 👋 Te comparto MK Docente Studio, un programa gratuito para Windows con herramientas para el año escolar 2027 (R.M. N.° 751-2026-MINEDU): fichas de trayectoria (Anexo N.° 3) e informes pedagógicos (Anexo N.° 1) de todo el aula en minutos, registro de notas de 0 a 20 con informe de progreso, registro de incidencias y el calendario 2027. Todo en Word o PDF. Carga la lista desde Excel, Word o el SIAGIE y funciona sin internet. Es totalmente gratis: si alguien te lo quiere vender, no lo compres. Descárgalo aquí:';
 
 // Avisos de los datos que pide la norma pero no tienen espacio en el Anexo 3
 const RM = 'La R.M. N.° 751-2026-MINEDU';
@@ -124,7 +131,7 @@ function shell(contenido) {
   const enAula = !!S.aula;
   $('#app').innerHTML = `
   <header class="top">
-    <div class="marca">${LOGO}<div>MK Docente Studio<small>Ficha de Trayectoria · Anexo N.° 3</small></div></div>
+    <div class="marca">${LOGO}<div>MK Docente Studio<small>Herramientas del docente · Año escolar ${CAL.ANIO}</small></div></div>
     <div class="titulo-aula">${enAula ? `<span class="muted">›</span><b>${esc(tituloAula(S.aula))}</b><span class="guardado" id="guardado">Guardado en esta PC ✓</span>` : ''}</div>
     <div class="acciones">
       ${enAula ? `<button class="btn fantasma" data-acc="inicio">${I.casa}Mis aulas</button>` : ''}
@@ -146,22 +153,45 @@ function shell(contenido) {
   pintarBanner();
 }
 
+// Secciones del aula y sus pasos
+const SECCIONES = [
+  { id: 'aula', t: 'Tu aula', ic: 'usuarios', pasos: [1, 2] },
+  { id: 'ficha', t: 'Ficha de trayectoria', ic: 'ficha', pasos: [3, 4], tip: 'Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU' },
+  { id: 'informe', t: 'Informe pedagógico', ic: 'doc', pasos: ['informe'], tip: 'Anexo N.° 1 de la R.M. N.° 751-2026-MINEDU' },
+  { id: 'registro', t: 'Notas y progreso', ic: 'notas', pasos: ['notas', 'conducta', 'progreso'], tip: 'Registro de notas de 0 a 20, conducta, asistencia e informe de progreso' },
+  { id: 'incidencias', t: 'Incidencias', ic: 'alerta', pasos: ['incidencias'], tip: 'Faltas, medidas correctivas y comunicados a la familia' },
+  { id: 'calendario', t: `Calendario ${CAL.ANIO}`, ic: 'calendario', pasos: ['calendario'], tip: 'Calendarización, feriados y calendario cívico' },
+  { id: 'resumen', t: 'Resumen del aula', ic: 'grafico', pasos: ['resumen'], tip: 'Las alertas de las fichas en una sola hoja' },
+];
+const NOMBRE_PASO = { 1: 'Datos del aula', 2: 'Estudiantes', 3: 'Llenar fichas', 4: 'Revisar y descargar', notas: 'Notas', conducta: 'Conducta y asistencia', progreso: 'Informe de progreso' };
+const seccionDe = (paso) => SECCIONES.find((x) => x.pasos.includes(paso)) || SECCIONES[0];
+
 function pasosHTML() {
   const a = S.aula;
   const n = a.estudiantes.length;
-  const pasos = [
-    ['Tu aula', true],
-    [`Estudiantes${n ? ` (${n})` : ''}`, n > 0],
-    ['Llenar fichas', n > 0 && a.estudiantes.some((e) => Object.keys(e.logros).length)],
-    ['Revisar y descargar', false],
-  ];
+  const actual = seccionDe(S.paso);
   const nInf = a.estudiantes.filter((e) => e.informe).length;
-  return `<nav class="pasos">${pasos.map(([t, hecho], i) => `
-    <button class="paso ${S.paso === i + 1 ? 'activo' : ''} ${hecho && S.paso !== i + 1 ? 'hecho' : ''}" data-paso="${i + 1}">
-      <span class="num">${hecho && S.paso !== i + 1 ? '✓' : i + 1}</span>${t}</button>`).join('')}
-    <span class="pasos-sep"></span>
-    <button class="paso herr ${S.paso === 'resumen' ? 'activo' : ''}" data-paso="resumen" title="Las alertas de las fichas en una sola hoja">${I.grafico}Resumen del aula</button>
-    <button class="paso herr ${S.paso === 'informe' ? 'activo' : ''}" data-paso="informe" title="Anexo N.° 1 de la R.M. N.° 751-2026-MINEDU">${I.doc}Informe pedagógico${nInf ? `<span class="cuenta">${nInf}</span>` : ''}</button></nav>`;
+  const nAlertas = (a.incidencias || []).length ? INC.alertas(a, a.incidencias).length : 0;
+  const cuenta = { informe: nInf, incidencias: nAlertas };
+  const secs = SECCIONES.map((sec) => {
+    const destino = S.ultimo[sec.id] ?? sec.pasos[0];
+    const c = cuenta[sec.id];
+    return `<button class="seccion ${sec === actual ? 'activo' : ''}" data-paso="${destino}"${sec.tip ? ` title="${esc(sec.tip)}"` : ''}>${I[sec.ic]}<span>${esc(sec.t)}</span>${c ? `<span class="cuenta ${sec.id === 'incidencias' ? 'alerta' : ''}">${c}</span>` : ''}</button>`;
+  }).join('');
+  let sub = '';
+  if (actual.pasos.length > 1) {
+    const hecho = {
+      1: true, 2: n > 0, 3: n > 0 && a.estudiantes.some((e) => Object.keys(e.logros).length), 4: false,
+      notas: false, conducta: false, progreso: false,
+    };
+    sub = `<nav class="pasos">${actual.pasos.map((p, i) => {
+      const act = S.paso === p;
+      const h = hecho[p] && !act;
+      const t = p === 2 && n ? `${NOMBRE_PASO[p]} (${n})` : NOMBRE_PASO[p];
+      return `<button class="paso ${act ? 'activo' : ''} ${h ? 'hecho' : ''}" data-paso="${p}"><span class="num">${h ? '✓' : i + 1}</span>${esc(t)}</button>`;
+    }).join('')}</nav>`;
+  }
+  return `<nav class="secciones">${secs}</nav>${sub}`;
 }
 
 document.addEventListener('click', async (e) => {
@@ -178,18 +208,19 @@ document.addEventListener('click', async (e) => {
     if (a === 'escribir-correo' || a === 'escribir-whatsapp') escribirAMuchik(a === 'escribir-correo' ? 'correo' : 'whatsapp');
     return;
   }
-  const p = e.target.closest('.pasos [data-paso]');
+  const p = e.target.closest('.pasos [data-paso], .secciones [data-paso]');
   if (p) irPaso(/^\d+$/.test(p.dataset.paso) ? Number(p.dataset.paso) : p.dataset.paso);
 });
 
 function irPaso(n) {
   if (!S.aula) return;
-  const necesitaLista = typeof n === 'number' ? n > 2 : n === 'informe';
+  const necesitaLista = typeof n === 'number' ? n > 2 : ['informe', 'notas', 'conducta', 'progreso', 'incidencias'].includes(n);
   if (necesitaLista && !S.aula.estudiantes.length) {
     toast('Primero agrega a tus estudiantes.');
     n = 2;
   }
   S.paso = n;
+  S.ultimo[seccionDe(n).id] = n;
   cerrarPop();
   shell('');
   const cont = $('#contenido');
@@ -199,6 +230,11 @@ function irPaso(n) {
   if (n === 4) pasoRevisar(cont);
   if (n === 'informe') vistaInforme(cont);
   if (n === 'resumen') vistaResumen(cont);
+  if (n === 'calendario') vistaCalendario(cont, ctx);
+  if (n === 'notas') vistaNotas(cont, ctx);
+  if (n === 'conducta') vistaConducta(cont, ctx);
+  if (n === 'progreso') vistaProgreso(cont, ctx);
+  if (n === 'incidencias') vistaIncidencias(cont, ctx);
   cont.scrollTop = 0;
 }
 
@@ -223,11 +259,14 @@ async function irInicio() {
       <button class="btn chico peligro borrar" data-borrar="${esc(a.id)}" title="Eliminar aula">${I.basura}</button>
     </div>`;
   }).join('');
+  const herr = HERRAMIENTAS.map((h) => `<button class="herr-card" data-herr="${h.paso}">
+      <span class="herr-ic c-${h.color}">${I[h.ic]}</span>
+      <span class="herr-txt"><span class="herr-tit"><b>${esc(h.t)}</b>${h.tag ? `<span class="herr-tag ${h.tag === 'Nuevo' ? 'nuevo' : ''}">${esc(h.tag)}</span>` : ''}</span><span>${esc(h.d)}</span></span></button>`).join('');
   shell(`<div class="pagina">
     <section class="hero">
       <div>
-        <h1>Fichas de trayectoria de todo tu aula, en minutos</h1>
-        <p>Carga tu lista de estudiantes, marca lo que corresponde a cada uno en una sola tabla y el programa redacta las fichas del Anexo N.° 3 (R.M. N.° 751-2026-MINEDU). Luego las revisas y descargas en Word o PDF.</p>
+        <h1>El trabajo de tu aula, listo en minutos</h1>
+        <p>Fichas de trayectoria, informes pedagógicos, notas con informe de progreso, incidencias y calendario ${CAL.ANIO}, según la R.M. N.° 751-2026-MINEDU. Carga tu lista una sola vez y úsala en todo.</p>
         <div class="chips-info">
           <span class="chip-info">${I.escudo}Tus datos se quedan en esta PC</span>
           <span class="chip-info">${I.rayo}Funciona sin internet</span>
@@ -236,10 +275,11 @@ async function irInicio() {
       </div>
       <div class="hero-acc">
         <button class="btn pri grande" data-nueva>${I.mas}Nueva aula</button>
-        <button class="btn grande" data-recibidas data-tip="Si el docente del año anterior te entregó el archivo de sus fichas (.mkdocente), ábrelo aquí para ver sus fichas y el resumen de alertas del aula.">${I.abrir}Abrir fichas recibidas</button>
       </div>
     </section>
-    <div class="cab"><div><h1>Mis aulas</h1><p>Cada aula guarda su lista y sus fichas. Puedes volver cuando quieras.</p></div></div>
+    <div class="cab cab-herr"><div><h1>Herramientas</h1><p>Elige una para empezar. Todas usan la lista de estudiantes de tu aula.</p></div></div>
+    <div class="herramientas">${herr}</div>
+    <div class="cab" style="margin-top:22px"><div><h1>Mis aulas</h1><p>Cada aula guarda su lista, sus fichas, sus notas y su calendario. Puedes volver cuando quieras.</p></div></div>
     <div class="aulas">
       <button class="aula-card nueva" data-nueva>${I.mas}<span>Crear una nueva aula</span></button>
       ${tarjetas}
@@ -259,6 +299,8 @@ async function irInicio() {
     }
     const ps = e.target.closest('[data-pasar]');
     if (ps) { e.stopPropagation(); return pasarSiguienteAnio(ps.dataset.pasar); }
+    const h = e.target.closest('[data-herr]');
+    if (h) return abrirHerramienta(h.dataset.herr);
     if (e.target.closest('[data-recibidas]')) return abrirRecibidas();
     if (e.target.closest('[data-nueva]')) return nuevaAula();
     const ab = e.target.closest('[data-abrir]');
@@ -274,26 +316,72 @@ function migrar(a) {
   a.estudiantes = (a.estudiantes || []).map((e) => {
     const est = G.nuevoEstudiante(e);
     if (est.informe) est.informe = INF.normalizarInforme(est.informe, est);
+    if (est.registro) RG.normalizarRegistro(est);
     return est;
   });
   if (a.encabezado === undefined) a.encabezado = true;
+  if (a.calendario) a.calendario = CAL.normalizarConfig(a.calendario);
+  if (a.incidencias) a.incidencias = INC.normalizarLista(a.incidencias, a);
+  if (a.registro && (typeof a.registro !== 'object' || Array.isArray(a.registro))) delete a.registro;
   return a;
 }
 
-async function abrirAula(id) {
+async function abrirAula(id, paso) {
   try {
     S.aula = migrar(await api.aulas.abrir(id));
     S.sel.clear();
+    S.ultimo = {};
     S.actual = S.aula.estudiantes[0]?.id || null;
-    irPaso(S.aula.estudiantes.length ? 3 : 2);
+    irPaso(paso ?? (S.aula.estudiantes.length ? 3 : 2));
   } catch (e) {
     toast('No se pudo abrir el aula: ' + e.message, { error: true });
   }
 }
 
+// Herramientas de la pantalla de inicio
+const HERRAMIENTAS = [
+  { paso: 3, t: 'Ficha de trayectoria', d: 'Todo el aula en minutos, en Word o PDF.', ic: 'ficha', color: 'azul', tag: 'Anexo 3' },
+  { paso: 'informe', t: 'Informe pedagógico', d: 'Para estudiantes con discapacidad o señales de alerta.', ic: 'doc', color: 'morado', tag: 'Anexo 1' },
+  { paso: 'notas', t: 'Registro de notas', d: 'Notas de 0 a 20, conducta e informe de progreso.', ic: 'notas', color: 'verde', tag: 'Nuevo' },
+  { paso: 'incidencias', t: 'Incidencias', d: 'Faltas, medidas correctivas y comunicados a la familia.', ic: 'alerta', color: 'rojo', tag: 'Nuevo' },
+  { paso: 'calendario', t: `Calendario ${CAL.ANIO}`, d: 'Bimestres o trimestres, feriados y fechas cívicas.', ic: 'calendario', color: 'naranja', tag: 'Nuevo' },
+  { paso: 'resumen', t: 'Resumen del aula', d: 'Las alertas de las fichas para planificar.', ic: 'grafico', color: 'celeste' },
+  { paso: 'pasar', t: 'Pasar al nuevo año', d: 'El aula del grado siguiente, con los mismos estudiantes.', ic: 'siguiente', color: 'azul' },
+  { paso: 'recibidas', t: 'Fichas recibidas', d: 'Abre el archivo del docente del año anterior.', ic: 'abrir', color: 'gris' },
+];
+async function abrirHerramienta(paso) {
+  if (paso === 'recibidas') return abrirRecibidas();
+  const h = HERRAMIENTAS.find((x) => String(x.paso) === String(paso));
+  const destino = /^\d+$/.test(paso) ? Number(paso) : paso;
+  let aulas = S.aulas;
+  if (paso === 'pasar') {
+    aulas = aulas.filter((x) => x.estudiantes && siguienteGrado(x.nivel, x.grado));
+    if (!aulas.length) return toast('Primero crea tu aula y agrega a tus estudiantes. Luego podrás pasarla al año siguiente.');
+    if (aulas.length === 1) return pasarSiguienteAnio(aulas[0].id);
+  }
+  if (!aulas.length) {
+    nuevaAula();
+    toast(`Primero escribe los datos de tu aula${destino === 'calendario' ? '' : ' y agrega a tus estudiantes'}. Luego entra a «${h?.t || 'la herramienta'}» desde la barra de arriba.`, { duracion: 8000 });
+    return;
+  }
+  if (aulas.length === 1) return abrirAula(aulas[0].id, destino);
+  const m = modal(`
+    <div class="modal-cab"><h2>${esc(h?.t || '')}: ¿en qué aula?</h2><button class="btn fantasma icono" data-cerrar>${I.x}</button></div>
+    <div class="modal-cuerpo"><div class="lista-elegir">${aulas.map((x) => `<button data-elegir-aula="${esc(x.id)}"><b>${esc(tituloAula(x))}</b><span class="muted small">${x.ie ? esc(x.ie) + ' · ' : ''}${x.estudiantes} estudiante${x.estudiantes === 1 ? '' : 's'}</span></button>`).join('')}</div></div>
+    <div class="modal-pie"><button class="btn" data-cerrar>Cancelar</button></div>`, { clase: 'medio' });
+  m.el.onclick = (e) => {
+    const b = e.target.closest('[data-elegir-aula]');
+    if (!b) return;
+    m.cerrar();
+    if (paso === 'pasar') pasarSiguienteAnio(b.dataset.elegirAula);
+    else abrirAula(b.dataset.elegirAula, destino);
+  };
+}
+
 function nuevaAula() {
   S.aula = G.nuevaAula({ nivel: 'primaria' });
   S.actual = null;
+  S.ultimo = {};
   guardar();
   irPaso(1);
 }
@@ -317,7 +405,7 @@ function pasoAula(cont) {
         </div>
         <div class="fila2">
           <div class="campo"><label for="f-seccion">Sección</label><input id="f-seccion" class="input" data-f="seccion" value="${esc(a.seccion)}" maxlength="20" placeholder="A, B, Única…"></div>
-          <div class="campo"><label for="f-anio">Año de la ficha</label><input id="f-anio" class="input" data-f="anio" value="${esc(a.anio)}" maxlength="4" inputmode="numeric"><div class="ayuda">El año escolar que termina.</div></div>
+          <div class="campo"><label for="f-anio">Año escolar</label><input id="f-anio" class="input" data-f="anio" value="${esc(a.anio)}" maxlength="4" inputmode="numeric"><div class="ayuda">El año de esta aula. Para las fichas de trayectoria, el año que termina.</div></div>
         </div>
       </div>
       <div class="fila2">
@@ -1204,6 +1292,7 @@ function crearAulaSiguiente(ori, { seccion = ori.seccion, contacto = true } = {}
     nivel: sig.nivel, grado: sig.grado, seccion, anio, ie: ori.ie || '', docente: ori.docente || '',
     formatoNombre: ori.formatoNombre, firma: !!ori.firma, encabezado: ori.encabezado !== false,
     origen: { id: ori.id, nivel: ori.nivel, grado: String(ori.grado), seccion: ori.seccion || '', anio: ori.anio },
+    ...(ori.calendario ? { calendario: CAL.normalizarConfig(ori.calendario) } : {}),
   });
   nueva.estudiantes = ori.estudiantes.map((e) => G.nuevoEstudiante({
     id: e.id, apellidos: e.apellidos, nombres: e.nombres, sexo: e.sexo,
@@ -1742,8 +1831,12 @@ async function exportarResumen(fuente, formato) {
 // Archivo de traspaso (.mkdocente): para el docente del siguiente año
 // =====================================================================
 const FORMATO_TRASPASO = 'mk-docente-studio/aula';
+// Solo las fichas y los informes: las notas y las incidencias no salen de esta PC
 function datosTraspaso(aula) {
-  return { formato: FORMATO_TRASPASO, version: 1, app: S.info.version || '', exportado: new Date().toISOString(), aula };
+  const { incidencias, registro, calendario, ...resto } = aula;
+  void incidencias; void registro; void calendario;
+  const limpia = { ...resto, estudiantes: aula.estudiantes.map(({ registro: r, ...e }) => { void r; return e; }) };
+  return { formato: FORMATO_TRASPASO, version: 1, app: S.info.version || '', exportado: new Date().toISOString(), aula: limpia };
 }
 async function guardarTraspaso() {
   await guardarYa();
@@ -1859,7 +1952,7 @@ function abrirAcerca() {
       ${LOGO}
       <h2>MK Docente Studio</h2>
       <div class="muted">Versión ${esc(S.info.version || '—')}</div>
-      <p style="max-width:420px;margin:12px auto 0">Herramientas para facilitar el trabajo del docente. Incluye la <b>Ficha de Trayectoria Educativa del Estudiante</b> (Anexo N.° 3 de la R.M. N.° 751-2026-MINEDU).</p>
+      <p style="max-width:440px;margin:12px auto 0">Herramientas para facilitar el trabajo del docente según la R.M. N.° 751-2026-MINEDU: fichas de trayectoria (Anexo N.° 3), informes pedagógicos (Anexo N.° 1), registro de notas e informe de progreso, incidencias y calendario ${CAL.ANIO}.</p>
       <div class="aviso info" style="text-align:left;margin:14px auto 0;max-width:440px">${I.escudo}<div>Los datos de tus estudiantes se guardan solo en esta computadora. El programa únicamente se conecta a internet para buscar actualizaciones.</div></div>
       <div class="aviso error" style="text-align:left;margin:10px auto 0;max-width:440px">${I.alerta}<div><b>Programa gratuito, prohibida su venta.</b> Si alguien te lo vendió, denúncialo por WhatsApp al ${WHATSAPP_VER.replace(/ /g, '\u00a0')}. Página oficial: ${ENLACE_OFICIAL}</div></div>
       ${bloqueSugerencias()}
@@ -2143,7 +2236,33 @@ document.addEventListener('mouseover', (e) => {
 document.addEventListener('scroll', ocultarTip, true);
 
 // Para pruebas automáticas
+// Exportar documentos del modelo común (Word o PDF)
+async function exportarModelos(modelos, nombre, titulo, formato, ok = 'Documento guardado.') {
+  const espera = modalEspera('Preparando el documento…');
+  let r;
+  try {
+    r = formato === 'pdf'
+      ? await api.exportar.pdf({ html: documentoModelo(modelos, titulo), nombre })
+      : await api.exportar.modeloDocx({ modelos, nombre, titulo });
+  } catch (e) {
+    espera.cerrar();
+    toast('No se pudo guardar: ' + (e.message || e), { error: true });
+    return null;
+  }
+  espera.cerrar();
+  aviso(r, ok);
+  return r;
+}
+// Las notas, el informe de progreso y las incidencias son del año escolar 2027
+function avisoAnio() {
+  const anio = Number(S.aula?.anio);
+  if (!anio || anio >= CAL.ANIO) return '';
+  return `<div class="aviso-cal">${I.alerta}<span>Esta aula es del año ${anio} y esta herramienta es para el año escolar ${CAL.ANIO}. Si es tu aula de ${CAL.ANIO}, cambia el año en «Tu aula»; si quieres seguir con estos estudiantes en ${CAL.ANIO}, usa «Pasar a ${anio + 1}» en «Mis aulas».</span></div>`;
+}
+const ctx = { S, $, $$, esc, I, api, guardar, guardarYa, modal, toast, confirmar, modalEspera, aviso, irPaso, tituloArchivo, tituloAula, exportarModelos, ajustarAltura, ajustarAlturas, avisoAnio };
+
 window.__mk = { S, irPaso, abrirAula, irInicio, aplicarPerfil, revisarImportacion, fichasPara, documentoPDF, G, Imp, guardarYa, abrirCompartir, abrirCafe, mostrarTip, avisoGratuito,
-  INF, RES, documentoModelo, agregarInforme, crearAulaSiguiente, datosTraspaso, importarDatos, pintarFormInforme, abrirRecibidas, pasarSiguienteAnio, verInforme };
+  INF, RES, documentoModelo, agregarInforme, crearAulaSiguiente, datosTraspaso, importarDatos, pintarFormInforme, abrirRecibidas, pasarSiguienteAnio, verInforme,
+  CAL, RG, INC, abrirHerramienta, exportarModelos, migrar, ctx };
 
 iniciar();

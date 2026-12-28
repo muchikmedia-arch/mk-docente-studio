@@ -14,6 +14,9 @@ const updater = require('./updater');
 const APP_ROOT = path.join(__dirname, '..', '..');
 const RENDERER = path.join(APP_ROOT, 'src', 'renderer');
 
+// Fechas y horas de los formularios en formato peruano (dd/mm/aaaa, 24 h)
+app.commandLine.appendSwitch('lang', 'es-PE');
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
 ]);

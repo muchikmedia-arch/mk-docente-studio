@@ -8,11 +8,12 @@
 //   { t: 'vineta', r: runs }          (keep: true = no separarlo de lo que sigue)
 //   { t: 'h', texto }            título de sección (negrita)
 //   { t: 'h2', texto }           subtítulo (negrita)
-//   { t: 'tabla', anchos: [%], cab: n.° filas de encabezado, bandas: bool, filas: [[celda...]] }
-//        celda = runs | texto | { r|texto, b, i, c (centrado), span, gris }
+//   { t: 'tabla', anchos: [%], cab: n.° filas de encabezado, bandas: bool, chico: bool (letra 6.5 pt), filas: [[celda...]] }
+//        celda = runs | texto | { r|texto, b, i, c (centrado), span, gris, fondo: 'RRGGBB', color: 'RRGGBB' }
 //   { t: 'caja', r: runs, alto: mm }
+//   { t: 'firmas', nombres: [runs...], antes: mm }   líneas de firma sin bordes
 //   { t: 'salto' }
-// runs = [{ x: texto, b: negrita, i: cursiva }]
+// runs = [{ x: texto, b: negrita, i: cursiva, color: 'RRGGBB' }]
 import { MARGEN } from './ficha-html.js';
 
 export const R = (x, op = {}) => ({ x: String(x ?? ''), ...op });
@@ -39,6 +40,7 @@ function runsHTML(runs) {
     let t = esc(r.x).replace(/\n/g, '<br>');
     if (r.b) t = `<b>${t}</b>`;
     if (r.i) t = `<i>${t}</i>`;
+    if (r.color && /^[0-9a-f]{6}$/i.test(r.color)) t = `<span style="color:#${r.color}">${t}</span>`;
     return t;
   }).join('');
 }
@@ -64,6 +66,12 @@ export const MODELO_CSS = `
 .d-t tr{break-inside:avoid}
 .d-caja{border:.75pt solid #000;padding:2mm 2.5mm;margin:0 0 2.6mm;break-inside:avoid;text-align:justify;white-space:normal}
 .d-salto{break-after:page;height:0}
+.d-t.chico td{padding:.35mm .15mm;font-size:6.5pt;line-height:1.15;text-align:center;vertical-align:middle}
+.d-t.chico td:first-child,.d-t.chico td.l{text-align:left;padding-left:1mm}
+.d-t.chico td{font-size:7pt}
+.d-f{width:100%;border-collapse:collapse;table-layout:fixed;break-inside:avoid}
+.d-f td{text-align:center;vertical-align:top;padding:0 5mm;font-size:9pt;line-height:1.25}
+.d-f .ln{border-top:.75pt solid #000;margin-bottom:1mm}
 .d-p.k,.d-vin.k{break-after:avoid}
 `;
 
@@ -74,9 +82,11 @@ html,body{margin:0;padding:0;background:#fff}
 
 function celdaHTML(c, ancho, gris) {
   const o = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
-  const cls = [o.c ? 'c' : ''].filter(Boolean).join(' ');
-  const runs = aRuns(c).map((r) => ({ ...r, b: r.b || o.b, i: r.i || o.i }));
-  return `<td${cls ? ` class="${cls}"` : ''}${o.span > 1 ? ` colspan="${o.span}"` : ''}${o.gris || gris ? ' style="background:#f2f2f2"' : ''}>${runsHTML(runs) || '&nbsp;'}</td>`;
+  const cls = [o.c ? 'c' : '', o.izq ? 'l' : ''].filter(Boolean).join(' ');
+  const runs = aRuns(c).map((r) => ({ ...r, b: r.b || o.b, i: r.i || o.i, color: r.color || o.color }));
+  const hex = (v) => (typeof v === 'string' && /^[0-9a-f]{6}$/i.test(v) ? `#${v}` : '');
+  const fondo = hex(o.fondo) || (o.gris || gris ? '#f2f2f2' : '');
+  return `<td${cls ? ` class="${cls}"` : ''}${o.span > 1 ? ` colspan="${o.span}"` : ''}${fondo ? ` style="background:${fondo}"` : ''}>${runsHTML(runs) || '&nbsp;'}</td>`;
 }
 
 function tablaHTML(b) {
@@ -85,7 +95,7 @@ function tablaHTML(b) {
     const banda = b.bandas && i >= cab && (i - cab) % 2 === 0;
     return `<tr${banda ? ' class="g"' : ''}>${f.map((c) => celdaHTML(c)).join('')}</tr>`;
   });
-  return `<table class="d-t"><colgroup>${b.anchos.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>`
+  return `<table class="d-t${b.chico ? ' chico' : ''}"><colgroup>${b.anchos.map((w) => `<col style="width:${w}%">`).join('')}</colgroup>`
     + (cab ? `<thead>${filas.slice(0, cab).join('')}</thead>` : '')
     + `<tbody>${filas.slice(cab).join('')}</tbody></table>`;
 }
@@ -104,6 +114,7 @@ export function modeloHTML(m, { pdf = false } = {}) {
       case 'tabla': return tablaHTML(b);
       case 'caja': return `<div class="d-caja" style="min-height:${b.alto || 14}mm">${runsHTML(b.r) || '&nbsp;'}</div>`;
       case 'salto': return '<div class="d-salto"></div>';
+      case 'firmas': return `<table class="d-f" style="margin-top:${b.antes ?? 16}mm"><tr>${b.nombres.map((n) => (n ? `<td><div class="ln"></div>${runsHTML(n)}</td>` : '<td></td>')).join('')}</tr></table>`;
       default: return '';
     }
   });

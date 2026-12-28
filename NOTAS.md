@@ -1,4 +1,4 @@
-**MK Docente Studio** · Ficha de Trayectoria Educativa del Estudiante (Anexo N.° 3, R.M. N.° 751-2026-MINEDU)
+**MK Docente Studio** · Herramientas para el docente (R.M. N.° 751-2026-MINEDU, año escolar 2027)
 
 ### Descargar
 Descarga **MK-Docente-Studio-Instalador.exe** (en «Assets», más abajo) y ábrelo. Si Windows muestra «Windows protegió su PC», pulsa **Más información** y luego **Ejecutar de todas formas**. Requiere Windows 10 u 11 de 64 bits.
@@ -7,6 +7,16 @@ Si ya tienes el programa instalado, se actualiza solo: al abrirlo verás el avis
 
 ### ⚠️ Programa gratuito, prohibida su venta
 MK Docente Studio es gratuito para todos los docentes. Si alguien te lo vendió o te quiere cobrar por instalarlo, no lo compres y denúncialo: envía la captura del anuncio y los datos del vendedor por WhatsApp al **916 283 868**.
+
+### Novedades de la versión 1.3.0
+Herramientas para el año escolar 2027 (R.M. N.° 751-2026-MINEDU):
+- **Nueva pantalla de inicio** con todas las herramientas a la vista, y una barra de secciones dentro de cada aula.
+- **Registro de notas**: desde el 2.° grado, notas de 0 a 20 (en Inicial y 1.er grado, niveles AD, A, B, C). Escribes o pegas las notas de cada evaluación desde Excel y el promedio se calcula solo. Incluye conducta, inasistencias y tardanzas, registro auxiliar y consolidado del aula en Word o PDF.
+- **Informe de progreso** de cada estudiante, por periodo y al final del año: notas, recomendaciones pedagógicas que se escriben según la nota, conducta con su descripción (obligatoria si es menor a 11) y asistencia.
+- **Incidencias y conducta**, según los Lineamientos para la gestión de la disciplina escolar (D.S. N.° 021-2026-MINEDU): hechos, versión del estudiante, medida correctiva y comunicación a la familia. Descarga el acta y el comunicado para la familia, y recibe un aviso cuando un estudiante suma tres faltas leves en el bimestre o cuando aún no informas al director de una falta grave.
+- **Calendario 2027**: bimestres o trimestres, feriados nacionales, fechas de tu región y de tu I.E., conteo de los 185 días lectivos y calendario cívico (Anexo N.° 4).
+- Las notas y las incidencias se quedan en tu computadora: no van en el archivo de traspaso.
+- La guía rápida incluye las nuevas herramientas.
 
 ### Novedades de la versión 1.2.0
 Nuevas herramientas para el fin de año y la primera semana de clases (R.M. N.° 751-2026-MINEDU):

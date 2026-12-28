@@ -32,7 +32,8 @@ function textRuns(runs, extra = {}) {
   const out = [];
   for (const r of aRuns(runs)) {
     String(r.x ?? '').split('\n').forEach((t, i) => {
-      out.push(new TextRun({ text: t, bold: !!(r.b || extra.b), italics: !!(r.i || extra.i), size: extra.size || T10, break: i > 0 ? 1 : undefined }));
+      const color = [r.color, extra.color].find((c) => typeof c === 'string' && /^[0-9a-f]{6}$/i.test(c));
+      out.push(new TextRun({ text: t, bold: !!(r.b || extra.b), italics: !!(r.i || extra.i), size: extra.size || T10, color, break: i > 0 ? 1 : undefined }));
     });
   }
   return out.length ? out : [new TextRun({ text: '', size: T10 })];
@@ -60,18 +61,21 @@ function tabla(b) {
       const o = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
       const span = o.span > 1 ? o.span : 1;
       const w = anchos.slice(col, col + span).reduce((x, y) => x + y, 0);
+      const primera = col === 0;
       col += span;
+      const fondo = typeof o.fondo === 'string' && /^[0-9a-f]{6}$/i.test(o.fondo) ? { type: ShadingType.CLEAR, color: 'auto', fill: o.fondo.toUpperCase() } : null;
+      const centro = o.c || (b.chico && !primera && !o.izq);
       return new TableCell({
         width: { size: w, type: WidthType.DXA },
         columnSpan: span > 1 ? span : undefined,
-        shading: banda || o.gris ? GRIS : undefined,
-        verticalAlign: o.c ? VerticalAlign.CENTER : VerticalAlign.TOP,
-        margins: { top: 40, bottom: 50, left: 100, right: 100 },
+        shading: fondo || (banda || o.gris ? GRIS : undefined),
+        verticalAlign: centro || b.chico ? VerticalAlign.CENTER : VerticalAlign.TOP,
+        margins: b.chico ? { top: 10, bottom: 10, left: primera ? 50 : 8, right: 8 } : { top: 40, bottom: 50, left: 100, right: 100 },
         children: [new Paragraph({
-          alignment: o.c ? AlignmentType.CENTER : AlignmentType.LEFT,
+          alignment: centro ? AlignmentType.CENTER : AlignmentType.LEFT,
           keepNext: i < cab,
           spacing: { before: 0, after: 0, ...SENCILLO },
-          children: textRuns(c, { b: o.b, i: o.i }),
+          children: textRuns(c, { b: o.b, i: o.i, color: o.color, size: b.chico ? 14 : undefined }),
         })],
       });
     });
@@ -103,7 +107,33 @@ function caja(b) {
     })],
   });
 }
-const separador = () => new Paragraph({ spacing: { before: 0, after: mm(2.4), ...SENCILLO }, children: [new TextRun({ text: '', size: 8 })] });
+const SIN_BORDE = (() => { const l = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }; return { top: l, bottom: l, left: l, right: l, insideHorizontal: l, insideVertical: l }; })();
+function firmas(b) {
+  const n = b.nombres.length || 1;
+  const w = Math.floor(ANCHO / n);
+  const anchos = b.nombres.map((_, i) => (i === n - 1 ? ANCHO - w * (n - 1) : w));
+  return new Table({
+    width: { size: ANCHO, type: WidthType.DXA },
+    columnWidths: anchos,
+    layout: TableLayoutType.FIXED,
+    borders: SIN_BORDE,
+    rows: [new TableRow({
+      cantSplit: true,
+      children: b.nombres.map((nom, i) => new TableCell({
+        width: { size: anchos[i], type: WidthType.DXA },
+        margins: { top: 0, bottom: 0, left: mm(5), right: mm(5) },
+        borders: SIN_BORDE,
+        children: [new Paragraph({
+          alignment: AlignmentType.CENTER,
+          border: nom ? { top: { style: BorderStyle.SINGLE, size: 6, color: '000000', space: 2 } } : undefined,
+          spacing: { before: 0, after: 0, ...SENCILLO },
+          children: nom ? textRuns(nom, { size: 18 }) : [new TextRun({ text: '', size: 18 })],
+        })],
+      })),
+    })],
+  });
+}
+const separador = () => { const p = new Paragraph({ spacing: { before: 0, after: mm(2.4), ...SENCILLO }, children: [new TextRun({ text: '', size: 8 })] }); p._final = true; return p; };
 
 function contenido(m) {
   const out = [];
@@ -127,9 +157,15 @@ function contenido(m) {
       case 'tabla': out.push(tabla(b), separador()); break;
       case 'caja': out.push(caja(b), separador()); break;
       case 'salto': out.push(new Paragraph({ children: [new PageBreak()] })); break;
+      case 'firmas':
+        out.push(new Paragraph({ keepNext: true, spacing: { before: mm(b.antes ?? 16), after: 0, ...SENCILLO }, children: [new TextRun({ text: '', size: 8 })] }));
+        out.push(firmas(b), separador());
+        break;
       default: break;
     }
   }
+  // El documento termina con una tabla: el párrafo final debe ser mínimo para no abrir otra página
+  if (out.length && out[out.length - 1]._final) out[out.length - 1] = new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: LineRuleType.EXACT }, children: [new TextRun({ text: '', size: 2 })] });
   return out;
 }
 
